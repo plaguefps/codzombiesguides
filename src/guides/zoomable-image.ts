@@ -22,6 +22,9 @@ export interface ZoomableImageOptions<M> extends Omit<FeaturedImageOptions<M>, "
  */
 export const opensViewer = cn("pointer-events-none md:pointer-fine:pointer-events-auto")
 
+/** For what an image that opens no viewer has instead. */
+export const hiddenWithViewer = cn("md:pointer-fine:hidden")
+
 /** The buttons above a viewer's corner, clear of the picture, where a click zooms. The last closes it. */
 export const ViewerActions = <M>(h: Html.H<M>, onClose: M, ...before: ReadonlyArray<Slot<M>>) =>
 	h.div.class(cn("absolute -top-10 right-0 flex gap-2")).children(

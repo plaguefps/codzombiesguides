@@ -250,3 +250,27 @@ test.describe("on a phone", () => {
 		await expect(add(page)).toHaveCount(0)
 	})
 })
+
+test.describe("in a narrow window", () => {
+	test.use({ viewport: { width: 700, height: 900 } })
+
+	test("asks over a clicked image, which opens no viewer there", async ({ page }) => {
+		const add = page.getByRole("button", { name: "Add to Feedback Form" })
+		const picture = page.getByRole("img", { name: "Crane Button" }).first()
+		await picture.scrollIntoViewIfNeeded()
+		const box = await picture.boundingBox()
+
+		if (box === null) throw new Error("The picture isn't on the page")
+		const { x, y, width, height } = box
+
+		await page.mouse.click(x + width / 2, y + height / 2)
+		await expect(add).toBeVisible()
+		await page.mouse.click(x + width / 2, y + height + 20)
+		await expect(add).toHaveCount(0)
+
+		await page.mouse.click(x + width / 2, y + height / 2)
+		await add.click()
+		await expect(about(page, "image")).toContainText("Crane Button")
+		await expect(page.getByRole("dialog")).toHaveCount(1)
+	})
+})
