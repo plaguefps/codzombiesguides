@@ -1,11 +1,12 @@
 import type { FormResult } from "@/forms/api"
 import type { ContactFormSchema, TFeedbackPayload } from "@/forms/schemas"
-import { Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
+import { Array as Arr, Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { FormsApi } from "@/forms/api"
 import { SitePath } from "@/forms/schemas"
 import { newsletterAcknowledgements, newsletterRequest, sendContactEmail } from "@/server/email"
+import { type FeedbackImage, readFeedbackForm } from "@/server/feedback-form"
 import { requestOrigin } from "@/server/public-origin"
 import { emailLayer } from "@/server/services/emails"
 import { issueTrackerLayer, IssueTracker } from "@/server/services/issue-tracker"
@@ -13,8 +14,27 @@ import { newsletterTokensLayer } from "@/server/services/newsletter-tokens"
 
 const decodeSitePath = Schema.decodeUnknownOption(SitePath)
 
-export const submitFeedback = Effect.fnUntraced(function* (
+/** Images go up together. One that takes longer is left out, as the visitor is waiting. */
+const uploadImages = Effect.fnUntraced(function* (images: ReadonlyArray<FeedbackImage>) {
+	const issueTracker = yield* IssueTracker
+
+	const uploaded = yield* Effect.forEach(
+		images,
+		(image, index) =>
+			issueTracker.uploadImage(image, `feedback-${index + 1}.${image.extension}`).pipe(
+				Effect.timeout("20 seconds"),
+				Effect.tapCause(cause => Effect.logError("An image didn't upload", cause)),
+				Effect.option,
+			),
+		{ concurrency: "unbounded" },
+	)
+
+	return Arr.getSomes(uploaded)
+})
+
+const submitFeedback = Effect.fnUntraced(function* (
 	{ page, ...form }: TFeedbackPayload,
+	attached: ReadonlyArray<FeedbackImage>,
 	origin: string,
 ) {
 	const issueTracker = yield* IssueTracker
@@ -23,14 +43,32 @@ export const submitFeedback = Effect.fnUntraced(function* (
 	if (page !== undefined && Option.isNone(path))
 		yield* Effect.logWarning("Left a bad page path out of feedback")
 
-	yield* issueTracker.createIssue({
-		...form,
-		page: Option.map(path, path => new URL(path, origin)),
-	})
+	// Outside the retries below, which would upload them again.
+	const images = yield* uploadImages(attached)
+	const lostImages = attached.length - images.length
+
+	yield* issueTracker
+		.createIssue({
+			...form,
+			page: Option.map(path, path => new URL(path, origin)),
+			images,
+			lostImages,
+		})
+		.pipe(
+			Effect.retry({
+				while: Predicate.isTagged("CreateIssueError"),
+				times: 3,
+				schedule: Schedule.fixed("200 millis"),
+			}),
+			Effect.timeout("10 seconds"),
+		)
 
 	return {
 		success: true,
-		message: "Thank you for submitting! Your submission has been received.",
+		message:
+			lostImages === 0
+				? "Thank you for submitting! Your submission has been received."
+				: `We received your message, but ${lostImages === attached.length ? "not its images" : `only ${images.length} of its ${attached.length} images`}.`,
 	}
 })
 
@@ -43,14 +81,12 @@ const mocksEmail = Config.String("E2E_MOCK_EMAIL").pipe(
 	Effect.orDie,
 )
 
-const feedback = (data: TFeedbackPayload, origin: string): Effect.Effect<FormResult> =>
-	submitFeedback(data, origin).pipe(
-		Effect.retry({
-			while: Predicate.isTagged("CreateIssueError"),
-			times: 3,
-			schedule: Schedule.fixed("200 millis"),
-		}),
-		Effect.timeout("10 seconds"),
+const feedback = (
+	data: TFeedbackPayload,
+	images: ReadonlyArray<FeedbackImage>,
+	origin: string,
+): Effect.Effect<FormResult> =>
+	submitFeedback(data, images, origin).pipe(
 		// The keys are read per request, so a missing one fails this form and not the whole site.
 		// oxlint-disable-next-line effecttsgo/strict-effect-provide
 		Effect.provide(issueTrackerLayer),
@@ -112,7 +148,12 @@ export const newsletter = Effect.fnUntraced(function* (
 
 const FormsHandlers = HttpApiBuilder.group(FormsApi, "forms", handlers =>
 	handlers.handleAll({
-		feedback: ({ payload, request }) => feedback(payload, requestOrigin(request)),
+		feedback: ({ payload, request }) => feedback(payload, [], requestOrigin(request)),
+		feedbackWithImages: ({ payload, request }) =>
+			readFeedbackForm(payload).pipe(
+				Effect.flatMap(({ data, images }) => feedback(data, images, requestOrigin(request))),
+				Effect.catchTag("FeedbackFormError", ({ message }) => Effect.succeed(failed(message))),
+			),
 		contact: ({ payload }) => contact(payload),
 		subscribe: ({ payload, request }) =>
 			newsletter("subscribe", payload.email, requestOrigin(request)),

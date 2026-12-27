@@ -1,3 +1,6 @@
+import type { Page } from "@playwright/test"
+import { readFile } from "node:fs/promises"
+import { String as Str } from "effect"
 import { expectHydrated, expectInteractiveMapReady } from "./helpers/ui"
 import { expect, test } from "./test"
 
@@ -70,6 +73,124 @@ test.describe("forms", () => {
 		expect((await sent).postDataJSON()).toMatchObject({ page: `${pathname}${search}` })
 		await expect(page.getByText("Feedback submitted successfully!")).toBeVisible()
 		await expect(dialog).toBeHidden()
+	})
+
+	test.describe("feedback with screenshots", () => {
+		const screenshot = "public/logo.png"
+
+		const dialog = (page: Page) => page.getByRole("dialog", { name: "Feedback Submission" })
+
+		const previews = (page: Page) => dialog(page).getByRole("img")
+
+		/** Pastes into the message, and says whether the form took it over from the field. */
+		const paste = async (page: Page, { text = "", image = false }) => {
+			const png = image ? [...(await readFile(screenshot))] : null
+
+			return dialog(page)
+				.getByLabel("Message")
+				.evaluate(
+					(field, { text, png }) => {
+						const clipboardData = new DataTransfer()
+
+						if (text !== "") clipboardData.setData("text/plain", text)
+
+						if (png !== null)
+							clipboardData.items.add(
+								new File([new Uint8Array(png)], "image.png", { type: "image/png" }),
+							)
+
+						const event = new ClipboardEvent("paste", {
+							clipboardData,
+							bubbles: true,
+							cancelable: true,
+						})
+
+						// WebKit leaves the clipboard of a made up event empty.
+						if (event.clipboardData?.types.length !== clipboardData.types.length)
+							Object.defineProperty(event, "clipboardData", { value: clipboardData })
+
+						return !field.dispatchEvent(event)
+					},
+					{ text, png },
+				)
+		}
+
+		test.beforeEach(async ({ page }) => {
+			await page.goto("/")
+			await expectHydrated(page)
+			await page.keyboard.press("f")
+			await expect(dialog(page)).toBeVisible()
+		})
+
+		test("sends the chosen and pasted ones, and keeps them when that fails", async ({ page }) => {
+			const answers = [
+				{ success: false, message: "Linear is down." },
+				{ success: true, message: "Thanks!" },
+			]
+
+			const bodies: Array<string> = []
+
+			await page.route("**/api/forms/feedback/images", async route => {
+				bodies.push(route.request().postDataBuffer()?.toString("latin1") ?? "")
+				await route.fulfill({ json: answers[bodies.length - 1] })
+			})
+
+			await dialog(page).getByLabel("Message").fill("The marker is wrong.")
+			await dialog(page).getByLabel("Add images").setInputFiles([screenshot, screenshot])
+			await expect(previews(page)).toHaveCount(2)
+			await dialog(page).getByRole("button", { name: "Remove image 1" }).click()
+			await expect(previews(page)).toHaveCount(1)
+			expect(await paste(page, { image: true })).toBe(true)
+			await expect(previews(page)).toHaveCount(2)
+
+			for (const preview of await previews(page).all())
+				await expect
+					.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth))
+					.toBeGreaterThan(0)
+
+			await dialog(page).getByRole("button", { name: "Submit Feedback" }).click()
+			await expect(page.getByText("Linear is down.").first()).toBeVisible()
+			await expect(dialog(page).getByLabel("Message")).toHaveValue("The marker is wrong.")
+			await expect(previews(page)).toHaveCount(2)
+
+			await dialog(page).getByRole("button", { name: "Submit Feedback" }).click()
+			await expect(page.getByText("Feedback submitted successfully!")).toBeVisible()
+			await expect(dialog(page)).toBeHidden()
+
+			expect(bodies).toHaveLength(2)
+
+			for (const body of bodies) {
+				expect(body).toContain('"feedback":"The marker is wrong."')
+				expect(Str.split(body, 'name="image"; filename="image"')).toHaveLength(3)
+			}
+
+			await page.keyboard.press("f")
+			await expect(dialog(page)).toBeVisible()
+			await expect(previews(page)).toHaveCount(0)
+		})
+
+		test("says why a file can't be added", async ({ page }) => {
+			const input = dialog(page).getByLabel("Add images")
+			await input.setInputFiles({
+				name: "marker.png",
+				mimeType: "image/png",
+				buffer: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"),
+			})
+			await expect(dialog(page).getByRole("alert")).toHaveText(
+				"Only PNG, JPEG, WebP and GIF images can be added.",
+			)
+
+			await input.setInputFiles([screenshot, screenshot, screenshot, screenshot])
+			await expect(dialog(page).getByRole("alert")).toHaveText("You can add up to 3 images.")
+			await expect(previews(page)).toHaveCount(3)
+			await expect(input).toHaveCount(0)
+		})
+
+		test("leaves pasted text to the field", async ({ page }) => {
+			expect(await paste(page, { text: "Cells" })).toBe(false)
+			expect(await paste(page, { text: "Cells", image: true })).toBe(false)
+			await expect(previews(page)).toHaveCount(0)
+		})
 	})
 
 	test("gives focus back to the button that opened a form", async ({ page }) => {

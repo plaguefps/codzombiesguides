@@ -1,4 +1,5 @@
-import { Config, Context, Effect, Layer, Redacted, Schema } from "effect"
+import type { FeedbackImage } from "@/server/feedback-form"
+import { Array as Arr, Config, Context, Effect, Layer, Predicate, Redacted, Schema } from "effect"
 import { GraphQL, GraphQLClient, GraphQLGroup, GraphQLProtocol } from "effect/graphql"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { describeFeedback, type Feedback } from "@/server/describe-feedback"
@@ -10,7 +11,19 @@ export class CreateIssueError extends Schema.TaggedError<
 	cause: Schema.Defect(),
 }) {}
 
+export class UploadImageError extends Schema.TaggedError<
+	UploadImageError,
+	{ readonly brand: unique symbol }
+>()("UploadImageError", {
+	cause: Schema.Defect(),
+}) {}
+
 export interface IssueTrackerService {
+	/** Puts an image in Linear's storage and returns its address there. */
+	readonly uploadImage: (
+		image: FeedbackImage,
+		filename: string,
+	) => Effect.Effect<string, UploadImageError>
 	readonly createIssue: (data: Feedback) => Effect.Effect<boolean, CreateIssueError>
 }
 
@@ -46,13 +59,44 @@ export const IssueCreateMutation = GraphQL.mutation("IssueCreate", {
 	}),
 })
 
-export const IssueTrackerGraphQLGroup = GraphQLGroup.make(IssueCreateMutation)
+const HttpsAddress = Schema.String.pipe(Schema.check(Schema.isPattern(/^https:\/\/[^\s<>]+$/)))
+
+/** Asks for an address to put a file at, which works for a minute. */
+export const FileUploadMutation = GraphQL.mutation("FileUpload", {
+	document: `mutation FileUpload($contentType: String!, $filename: String!, $size: Int!) {
+	fileUpload(contentType: $contentType, filename: $filename, size: $size) {
+		success
+		uploadFile { uploadUrl assetUrl headers { key value } }
+	}
+}`,
+	variables: Schema.Struct({
+		contentType: Schema.String,
+		filename: Schema.String,
+		size: Schema.Int,
+	}),
+	result: Schema.Struct({
+		fileUpload: Schema.Struct({
+			success: Schema.Boolean,
+			uploadFile: Schema.NullOr(
+				Schema.Struct({
+					uploadUrl: HttpsAddress,
+					assetUrl: HttpsAddress,
+					headers: Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.String })),
+				}),
+			),
+		}),
+	}),
+})
+
+export const IssueTrackerGraphQLGroup = GraphQLGroup.make(IssueCreateMutation, FileUploadMutation)
 
 const makeIssueTracker = Effect.gen(function* () {
 	const apiKey = yield* Config.Redacted("LINEAR_API_KEY")
 	const teamId = yield* Config.NonEmptyString("LINEAR_TEAM_ID")
 
-	const linearHttpClient = (yield* HttpClient.HttpClient).pipe(
+	const httpClient = yield* HttpClient.HttpClient
+
+	const linearHttpClient = httpClient.pipe(
 		HttpClient.mapRequest(request =>
 			request.pipe(
 				// Personal Linear API keys use a raw Authorization value (no Bearer prefix).
@@ -92,7 +136,37 @@ const makeIssueTracker = Effect.gen(function* () {
 		return true
 	})
 
-	return IssueTracker.of({ createIssue })
+	const uploadImage = Effect.fn("IssueTracker.uploadImage")(
+		function* ({ contentType, bytes }: FeedbackImage, filename: string) {
+			const { fileUpload } = yield* client.FileUpload({
+				contentType,
+				filename,
+				size: bytes.byteLength,
+			})
+
+			if (!fileUpload.success || fileUpload.uploadFile === null)
+				return yield* UploadImageError.make({ cause: "Linear fileUpload returned unsuccessful" })
+
+			const { uploadUrl, assetUrl, headers } = fileUpload.uploadFile
+
+			// The storage is another host, so this client doesn't send the key.
+			yield* HttpClientRequest.put(uploadUrl).pipe(
+				HttpClientRequest.bodyUint8Array(bytes, contentType),
+				HttpClientRequest.setHeader("Cache-Control", "public, max-age=31536000"),
+				HttpClientRequest.setHeaders(Arr.map(headers, ({ key, value }) => [key, value] as const)),
+				HttpClient.filterStatusOk(httpClient).execute,
+				// The storage takes the headers it named, and has no use for our trace.
+				Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+			)
+
+			return assetUrl
+		},
+		Effect.mapError(cause =>
+			Predicate.isTagged(cause, "UploadImageError") ? cause : UploadImageError.make({ cause }),
+		),
+	)
+
+	return IssueTracker.of({ createIssue, uploadImage })
 })
 
 export const issueTrackerLayerNoDeps = Layer.effect(IssueTracker, makeIssueTracker)

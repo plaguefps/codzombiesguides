@@ -22,6 +22,8 @@ const feedbackWithoutEmail: Feedback = {
 	feedback: "The mystery box on Terminus is shown in the wrong room.",
 	about: FeedbackSubject.None(),
 	page: Option.none(),
+	images: [],
+	lostImages: 0,
 }
 
 const feedbackWithEmail: Feedback = {

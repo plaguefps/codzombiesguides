@@ -1,6 +1,6 @@
 import type { FormSubmission } from "@/forms/send-form"
 import { cn } from "cn"
-import { Array as Arr, Option, Record as Rec, Schema } from "effect"
+import { Array as Arr, Layer, Option, Record as Rec, Schema } from "effect"
 import { Command, Component, UiSchema, Validation } from "effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -13,7 +13,15 @@ import { FieldGroup } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { FormResult } from "@/forms/api"
+import {
+	AddedImages,
+	AddImages,
+	ChosenImage,
+	imageCommandsLayer,
+	RemoveImages,
+} from "@/forms/chosen-images"
 import { formToast } from "@/forms/form-toast"
+import { ImageField } from "@/forms/image-field"
 import { FeedbackSubject } from "@/forms/schemas"
 import { SendForm, sendFormLayer } from "@/forms/send-form"
 import { SubjectCard } from "@/forms/subject-card"
@@ -35,8 +43,10 @@ interface FormDialogOptions<Name extends string> {
 	readonly fields: { readonly [K in Name]: FormField }
 	readonly toSubmission: (
 		values: { readonly [K in Name]: string },
-		about: FeedbackSubject,
+		context: { readonly about: FeedbackSubject; readonly images: ReadonlyArray<string> },
 	) => FormSubmission
+	/** Lets the visitor add images, whose addresses `toSubmission` gets. */
+	readonly takesImages?: boolean
 	readonly submitLabel: string
 	readonly pendingLabel: string
 	readonly sentTitle: string
@@ -53,19 +63,30 @@ const FormDialogMessage = UiSchema.TaggedEnum({
 	ChangedField: { name: Schema.String, value: Schema.String },
 	LeftField: { name: Schema.String },
 	RemovedSubject: {},
+	ChoseImages: { files: Schema.Array(Schema.instanceOf(File)) },
+	AddedImages: AddedImages.fields,
+	RemovedImage: { url: Schema.String },
 	SubmittedForm: {},
 	CompletedSend: { result: FormResult },
 })
 
+const removeImages = (images: ReadonlyArray<ChosenImage>) =>
+	RemoveImages.make({ urls: Arr.map(images, ({ url }) => url) }).pipe(Command.asNoop)
+
 export const makeFormDialog = <const Name extends string>(options: FormDialogOptions<Name>) => {
 	const fields: Record<string, FormField> = options.fields
+	const { takesImages = false } = options
 
 	const validation = Validation.make(
 		Rec.map(fields, ({ requiredError, rules }) => ({ required: requiredError, rules })),
 		{ mode: "onBlur" },
 	)
 
-	const emptyForm = () => validation.init(Rec.map(fields, () => ""))
+	const emptyForm = () => ({
+		form: validation.init(Rec.map(fields, () => "")),
+		images: [],
+		imageProblem: null,
+	})
 
 	return Html.component({
 		name: `${options.name}Dialog`,
@@ -75,18 +96,28 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 			triggerId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
 			about: Schema.optionalKey(FeedbackSubject),
 		}),
-		model: Schema.Struct({ sending: Schema.Boolean, form: validation.State }),
+		model: Schema.Struct({
+			sending: Schema.Boolean,
+			form: validation.State,
+			images: Schema.Array(ChosenImage),
+			imageProblem: Schema.NullOr(Schema.String),
+		}),
 		message: FormDialogMessage,
 		events: FormDialogEvents,
 		restore: false,
 	})
 		.make({
-			init: () => ({ sending: false, form: emptyForm() }),
+			init: () => ({ sending: false, ...emptyForm() }),
 			onPropsChange: ({ open }, previous) =>
 				previous.open && !open ? FormDialogMessage.Closed() : undefined,
 			update: {
 				Toggled: ($, { open }) => (open ? $.model : $.emit(FormDialogEvents.RequestedClose())),
-				Closed: $ => $.evolve({ form: emptyForm() }),
+				Closed: $ => {
+					const { images } = $.model
+					const closed = $.evolve(emptyForm())
+
+					return Arr.isReadonlyArrayEmpty(images) ? closed : closed.run(removeImages(images))
+				},
 				ChangedField: ($, { name, value }) => $.evolve({ form: validation.change(name, value) }),
 				// Closing takes the focus from a field too, after the form is empty again.
 				LeftField: ($, { name }) =>
@@ -96,6 +127,20 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 					$.emit(FormDialogEvents.RemovedSubject()).run(
 						HtmlCommand.focus(FormElement, () => Component.noop),
 					),
+				ChoseImages: ($, { files }) =>
+					$.run(AddImages.make({ files }).pipe(Command.map(FormDialogMessage.AddedImages))),
+				AddedImages: ($, { images, problem }) =>
+					$.props.open
+						? $.evolve({ images: Arr.appendAll($.model.images, images), imageProblem: problem })
+						: $.run(removeImages(images)),
+				// Its button leaves with it, as above.
+				RemovedImage: ($, { url }) =>
+					$.evolve({
+						images: Arr.filter($.model.images, image => image.url !== url),
+						imageProblem: null,
+					})
+						.run(RemoveImages.make({ urls: [url] }).pipe(Command.asNoop))
+						.run(HtmlCommand.focus(FormElement, () => Component.noop)),
 				SubmittedForm: $ => {
 					if ($.model.sending) return $.model
 
@@ -107,10 +152,10 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 							$.evolve({ form, sending: true }).run(
 								SendForm.make({
 									// SAFETY: the form was made with exactly these fields.
-									submission: options.toSubmission(
-										values as { readonly [K in Name]: string },
-										$.props.about ?? FeedbackSubject.None(),
-									),
+									submission: options.toSubmission(values as { readonly [K in Name]: string }, {
+										about: $.props.about ?? FeedbackSubject.None(),
+										images: Arr.map($.model.images, ({ url }) => url),
+									}),
 								}).pipe(Command.map(result => FormDialogMessage.CompletedSend({ result }))),
 							),
 					})
@@ -142,7 +187,7 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 						: [],
 				),
 			],
-			view: (h, { sending, form }) => {
+			view: (h, { sending, form, images, imageProblem }) => {
 				const validated = validation.validate(form)
 				const { about = FeedbackSubject.None() } = h.props
 				const hasSubject = !FeedbackSubject.guards.None(about)
@@ -155,12 +200,21 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 					title: options.title,
 					description: options.description,
 					hideDescription: options.hideDescription ?? false,
-					class: cn("rounded-lg"),
+					class: cn("rounded-lg", takesImages && "max-h-[calc(100dvh-2rem)] overflow-y-auto"),
 					content: h.form
 						.ref(FormElement)
 						.class(cn("flex w-full flex-col outline-none"))
-						.attr("tabindex", h.props.about === undefined ? undefined : "-1")
+						.attr("tabindex", h.props.about !== undefined || takesImages ? "-1" : undefined)
 						.on("submit", FormDialogMessage.SubmittedForm())
+						.on(
+							"paste",
+							// An app that copies text may add a picture of it, which nobody means to send.
+							({ files, text }) =>
+								takesImages && text === "" && Arr.isReadonlyArrayNonEmpty(files)
+									? FormDialogMessage.ChoseImages({ files })
+									: undefined,
+							{ preventDefault: true },
+						)
 						.children(
 							h.div.class(cn("space-y-6 pb-4")).children(
 								SubjectCard(h, { about, onRemove: FormDialogMessage.RemovedSubject() }),
@@ -181,6 +235,14 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 											}).key(name)
 										)
 									}),
+									takesImages &&
+										ImageField(h, {
+											id: h.id("images"),
+											images,
+											problem: imageProblem,
+											onChoose: files => FormDialogMessage.ChoseImages({ files }),
+											onRemove: url => FormDialogMessage.RemovedImage({ url }),
+										}),
 								),
 							),
 							h.div.class(cn("mt-4 flex items-center justify-between")).children(
@@ -209,5 +271,8 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 				})
 			},
 		})
-		.pipe(Component.provide(sendFormLayer))
+		.pipe(
+			// Each dialog keeps its own images, and releases them with itself.
+			Component.provide(Layer.merge(sendFormLayer, imageCommandsLayer), { local: true }),
+		)
 }

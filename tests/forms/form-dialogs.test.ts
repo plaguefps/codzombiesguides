@@ -5,10 +5,12 @@ import { HtmlCommand } from "effect/ui/html"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { expect } from "vite-plus/test"
+import { AddImages, RemoveImages } from "@/forms/chosen-images"
 import { ContactDialog } from "@/forms/contact-form"
 import { FeedbackDialog } from "@/forms/feedback-form"
 import { FormDialogEvents, FormElement } from "@/forms/form-dialog"
 import { formToast } from "@/forms/form-toast"
+import { imageProblems } from "@/forms/images"
 import { FeedbackSubject } from "@/forms/schemas"
 import { FormSubmission, SendForm } from "@/forms/send-form"
 
@@ -79,6 +81,13 @@ describe("contact dialog", () => {
 		}),
 	)
 
+	it.effect("takes no images", () =>
+		Effect.gen(function* () {
+			const scene = yield* HtmlScene.make(ContactDialog, props)
+			scene.expect(HtmlLocator.label("Add images")).toBeAbsent()
+		}),
+	)
+
 	it.effect("cancels, and is empty the next time it opens", () =>
 		Effect.gen(function* () {
 			const scene = yield* fillContact
@@ -106,6 +115,7 @@ describe("feedback dialog", () => {
 						email: "",
 						feedback: "More maps",
 						about: FeedbackSubject.None(),
+						images: [],
 					}),
 				}),
 			)
@@ -133,6 +143,7 @@ describe("feedback dialog", () => {
 						email: "",
 						feedback: "A typo",
 						about: passage,
+						images: [],
 					}),
 				}),
 			)
@@ -172,6 +183,80 @@ describe("feedback dialog", () => {
 
 			scene.expect(button("Remove this passage")).toBeAbsent()
 			scene.expect(field("Message")).toHaveValue("More maps")
+		}),
+	)
+
+	const image = { name: "wrong-marker.png", url: "blob:1" }
+
+	const file = new File(["image"], image.name, { type: "image/png" })
+
+	it.effect("shows the images that were chosen and sends them, again after a failure", () =>
+		Effect.gen(function* () {
+			const scene = yield* HtmlScene.make(FeedbackDialog, props)
+			scene.change(HtmlLocator.label("Add images"), { files: [file] })
+			scene
+				.expectExact(AddImages.make({ files: [file] }))
+				.resolve(AddImages, { images: [image], problem: null })
+			scene.expect(HtmlLocator.role("img", { name: image.name })).toHaveAttribute("src", image.url)
+			scene.type(field("Message"), "Look")
+
+			const send = SendForm.make({
+				submission: FormSubmission.Feedback({
+					title: "Feedback Form Submission",
+					email: "",
+					feedback: "Look",
+					about: FeedbackSubject.None(),
+					images: [image.url],
+				}),
+			})
+
+			scene.submit(field("Message")).expectExact(send).resolve(SendForm, failed)
+			scene.sent(ToastProvider, formToast("FeedbackForm", failed, feedbackTitles))
+			scene.expect(field("Message")).toHaveValue("Look")
+			scene.submit(field("Message")).expectExact(send).resolve(SendForm, sent)
+			scene
+				.sent(ToastProvider, formToast("FeedbackForm", sent, feedbackTitles))
+				.emitted(FormDialogEvents.RequestedClose())
+
+			// Their previews are released with the form.
+			scene.props({ ...props, open: false })
+			scene
+				.expectExact(RemoveImages.make({ urls: [image.url] }))
+				.resolve(RemoveImages, Component.noop)
+				.props(props)
+			scene.expect(HtmlLocator.role("img", { name: image.name })).toBeAbsent()
+		}),
+	)
+
+	it.effect("takes an image out again, and says why a file wasn't added", () =>
+		Effect.gen(function* () {
+			const scene = yield* HtmlScene.make(FeedbackDialog, props)
+			scene
+				.change(HtmlLocator.label("Add images"), { files: [file] })
+				.resolve(AddImages, { images: [image], problem: imageProblems.tooLarge })
+			scene.expect(HtmlLocator.role("alert")).toHaveText(imageProblems.tooLarge)
+
+			scene
+				.click(button("Remove image 1"))
+				.resolve(RemoveImages, Component.noop)
+				.resolve(
+					HtmlCommand.focus(FormElement, () => Component.noop),
+					{ found: true },
+				)
+			scene.expect(HtmlLocator.role("img", { name: image.name })).toBeAbsent()
+			scene.expect(HtmlLocator.role("alert")).toBeAbsent()
+		}),
+	)
+
+	it.effect("takes a pasted screenshot, but no picture that comes with copied text", () =>
+		Effect.gen(function* () {
+			const scene = yield* HtmlScene.make(FeedbackDialog, props)
+			scene.fire(field("Message"), "paste", { text: "Cells", files: [file] }).expectIgnored()
+			scene.fire(field("Message"), "paste", { text: "", files: [file] })
+			scene
+				.expectExact(AddImages.make({ files: [file] }))
+				.resolve(AddImages, { images: [image], problem: null })
+			scene.expect(HtmlLocator.role("img", { name: image.name })).toExist()
 		}),
 	)
 })

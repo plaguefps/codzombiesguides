@@ -12,6 +12,7 @@ export const FeedbackDialog = makeFormDialog({
 	pendingLabel: "Submitting...",
 	sentTitle: "Feedback submitted successfully!",
 	failedTitle: "Failed to submit feedback!",
+	takesImages: true,
 	fields: {
 		email: {
 			label: "Email (optional)",
@@ -33,6 +34,6 @@ export const FeedbackDialog = makeFormDialog({
 			requiredError: "Feedback is required.",
 		},
 	},
-	toSubmission: ({ email, feedback }, about) =>
-		FormSubmission.Feedback({ title: "Feedback Form Submission", email, feedback, about }),
+	toSubmission: ({ email, feedback }, { about, images }) =>
+		FormSubmission.Feedback({ title: "Feedback Form Submission", email, feedback, about, images }),
 })
