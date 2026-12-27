@@ -140,7 +140,7 @@ const listen = (document: Document, types: ReadonlyArray<string>) =>
 					({ target, send }) =>
 						Effect.sync(() => target?.removeEventListener(type, send, { capture: true })),
 				),
-			{ discard: true },
+			{ concurrency: 1, discard: true },
 		),
 	)
 
