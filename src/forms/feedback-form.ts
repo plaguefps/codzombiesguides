@@ -24,7 +24,8 @@ export const FeedbackDialog = makeFormDialog({
 		},
 		feedback: {
 			label: "Message",
-			description: "Please provide as much detail as possible.",
+			description:
+				"Please provide as much detail as possible. We also receive the address of the page you're on.",
 			placeholder: "What can we improve?",
 			type: "message",
 			messageClass: cn("min-h-24"),

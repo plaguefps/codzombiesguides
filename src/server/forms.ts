@@ -1,6 +1,6 @@
 import type { FormResult } from "@/forms/api"
-import type { ContactFormSchema, TFeedbackForm } from "@/forms/schemas"
-import { Config, Effect, Layer, Option, Predicate, Schedule } from "effect"
+import type { ContactFormSchema, TFeedbackPayload } from "@/forms/schemas"
+import { Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { FormsApi } from "@/forms/api"
@@ -10,9 +10,34 @@ import { emailLayer } from "@/server/services/emails"
 import { issueTrackerLayer, IssueTracker } from "@/server/services/issue-tracker"
 import { newsletterTokensLayer } from "@/server/services/newsletter-tokens"
 
-export const submitFeedback = Effect.fnUntraced(function* (input: TFeedbackForm) {
+/**
+ * A path on this site. Two slashes, or a slash and a backslash, would lead to another host. Without
+ * spaces, control characters or angle brackets it can't end the link it is put in.
+ */
+const PagePath = Schema.String.pipe(
+	Schema.check(
+		// The longest address the site makes, a map with every marker hidden, has about 1,700 characters.
+		Schema.isMaxLength(4096),
+		Schema.isPattern(/^\/(?![/\\])[^\s\p{Cc}<>]*$/u),
+	),
+)
+
+const decodePagePath = Schema.decodeUnknownOption(PagePath)
+
+export const submitFeedback = Effect.fnUntraced(function* (
+	{ page, ...form }: TFeedbackPayload,
+	origin: string,
+) {
 	const issueTracker = yield* IssueTracker
-	yield* issueTracker.createIssue(input)
+	const path = decodePagePath(page)
+
+	if (page !== undefined && Option.isNone(path))
+		yield* Effect.logWarning("Left a bad page path out of feedback")
+
+	yield* issueTracker.createIssue({
+		...form,
+		page: Option.map(path, path => new URL(path, origin)),
+	})
 
 	return {
 		success: true,
@@ -29,8 +54,8 @@ const mocksEmail = Config.String("E2E_MOCK_EMAIL").pipe(
 	Effect.orDie,
 )
 
-const feedback = (data: TFeedbackForm): Effect.Effect<FormResult> =>
-	submitFeedback(data).pipe(
+const feedback = (data: TFeedbackPayload, origin: string): Effect.Effect<FormResult> =>
+	submitFeedback(data, origin).pipe(
 		Effect.retry({
 			while: Predicate.isTagged("CreateIssueError"),
 			times: 3,
@@ -98,7 +123,7 @@ export const newsletter = Effect.fnUntraced(function* (
 
 const FormsHandlers = HttpApiBuilder.group(FormsApi, "forms", handlers =>
 	handlers.handleAll({
-		feedback: ({ payload }) => feedback(payload),
+		feedback: ({ payload, request }) => feedback(payload, requestOrigin(request)),
 		contact: ({ payload }) => contact(payload),
 		subscribe: ({ payload, request }) =>
 			newsletter("subscribe", payload.email, requestOrigin(request)),
