@@ -1,14 +1,14 @@
+import type { Drawn } from "@/types/ui"
 import type { Html } from "effect/ui/html"
 import { cn } from "cn"
-import { Array as Arr } from "effect"
 import { Image, type ImageOptions } from "@/components/image"
 
-export interface FeaturedImageOptions extends Omit<ImageOptions, "src"> {
+export interface FeaturedImageOptions<M = never> extends Omit<ImageOptions, "src"> {
 	readonly image: `/${string}`
 	readonly caption?: string | undefined
 	readonly figureClass?: string | undefined
-	/** Alternate files the browser picks from by media query. */
-	readonly sources?: ReadonlyArray<{ readonly media?: string; readonly srcSet: string }> | undefined
+	/** Draws a box of the caller's own around the picture, inside the figure and above the caption. */
+	readonly frame?: ((picture: Drawn<M>) => Drawn<M>) | undefined
 }
 
 /**
@@ -16,7 +16,14 @@ export interface FeaturedImageOptions extends Omit<ImageOptions, "src"> {
  */
 export const FeaturedImage = <M>(
 	h: Html.H<M>,
-	{ image, caption, figureClass, sources, class: className, ...options }: FeaturedImageOptions,
+	{
+		image,
+		caption,
+		figureClass,
+		frame = picture => picture,
+		class: className,
+		...options
+	}: FeaturedImageOptions<M>,
 ) => {
 	const img = Image(h, {
 		...options,
@@ -35,16 +42,7 @@ export const FeaturedImage = <M>(
 			),
 		)
 		.children(
-			sources === undefined
-				? img
-				: h.picture
-						.class(cn("contents"))
-						.children(
-							...Arr.map(sources, ({ media, srcSet }) =>
-								h.source.key(media ?? srcSet).attrs({ media, srcset: srcSet }),
-							),
-							img,
-						),
+			frame(img),
 			h.div
 				.class(
 					cn(
