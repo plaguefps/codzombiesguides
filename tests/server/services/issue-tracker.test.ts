@@ -1,8 +1,9 @@
+import type { Feedback } from "@/server/describe-feedback"
 import { Effect, Option, Predicate, Schema, Result } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { describe, expect, test } from "vite-plus/test"
+import { FeedbackSubject } from "@/forms/schemas"
 import {
-	type Feedback,
 	IssueTracker,
 	issueTrackerLayer,
 	issueTrackerLayerNoDeps,
@@ -19,6 +20,7 @@ const USER_FEEDBACK_LABEL_ID = "c5154d91-ffed-4d2d-afe8-1e4777a3a908"
 const feedbackWithoutEmail: Feedback = {
 	title: "Map marker is in the wrong building",
 	feedback: "The mystery box on Terminus is shown in the wrong room.",
+	about: FeedbackSubject.None(),
 	page: Option.none(),
 }
 

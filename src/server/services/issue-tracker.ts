@@ -1,7 +1,7 @@
-import type { FeedbackFormSchema } from "@/forms/schemas"
-import { Array as Arr, Config, Context, Effect, Layer, Option, Redacted, Schema } from "effect"
+import { Config, Context, Effect, Layer, Redacted, Schema } from "effect"
 import { GraphQL, GraphQLClient, GraphQLGroup, GraphQLProtocol } from "effect/graphql"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
+import { describeFeedback, type Feedback } from "@/server/describe-feedback"
 
 export class CreateIssueError extends Schema.TaggedError<
 	CreateIssueError,
@@ -9,11 +9,6 @@ export class CreateIssueError extends Schema.TaggedError<
 >()("CreateIssueError", {
 	cause: Schema.Defect(),
 }) {}
-
-export type Feedback = typeof FeedbackFormSchema.Type & {
-	/** The page it was sent from. */
-	readonly page: Option.Option<URL>
-}
 
 export interface IssueTrackerService {
 	readonly createIssue: (data: Feedback) => Effect.Effect<boolean, CreateIssueError>
@@ -52,17 +47,6 @@ export const IssueCreateMutation = GraphQL.mutation("IssueCreate", {
 })
 
 export const IssueTrackerGraphQLGroup = GraphQLGroup.make(IssueCreateMutation)
-
-const describeFeedback = ({ feedback, email, page }: Feedback) => {
-	const context = [
-		...Option.match(page, { onNone: () => [], onSome: ({ href }) => [`Page: <${href}>`] }),
-		...(email === undefined || email === "" ? [] : [`Contact: ${email}`]),
-	]
-
-	return Arr.isReadonlyArrayEmpty(context)
-		? feedback
-		: `${feedback}\n\n---\n${Arr.join(context, "\n\n")}`
-}
 
 const makeIssueTracker = Effect.gen(function* () {
 	const apiKey = yield* Config.Redacted("LINEAR_API_KEY")

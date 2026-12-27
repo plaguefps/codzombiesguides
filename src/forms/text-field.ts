@@ -22,6 +22,8 @@ export interface TextFieldOptions<M> {
 	/** Keeps a line free for the error, so one shown on blur can't push Submit away mid-click. */
 	readonly reserveErrorLine: boolean
 	readonly state: Validation.Field<string>
+	/** Takes the focus as its dialog opens, rather than the first control there. */
+	readonly isFirst?: boolean
 	readonly onUpdate: (value: string) => M
 	readonly onBlur: M
 }
@@ -36,6 +38,7 @@ export const TextField = <M>(h: Html.H<M>, options: TextFieldOptions<M>) => {
 		name: id,
 		placeholder: options.placeholder,
 		required: options.required ? "" : undefined,
+		autofocus: options.isFirst === true ? "" : undefined,
 		"aria-invalid": invalid ? "true" : "false",
 		"aria-describedby": `${id}-description`,
 	} as const

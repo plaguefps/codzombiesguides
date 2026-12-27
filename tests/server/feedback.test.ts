@@ -1,10 +1,12 @@
 import { Layer, Schema, String as Str } from "effect"
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http"
 import { afterAll, beforeEach, describe, expect, test } from "vite-plus/test"
-import { FeedbackPayload, type TFeedbackPayload } from "@/forms/schemas"
+import { FeedbackPayload, FeedbackSubject, PASSAGE_LIMIT } from "@/forms/schemas"
 import { FormRoutes } from "@/server/forms"
 
-const encodePayload = Schema.encodePromise(Schema.fromJsonString(FeedbackPayload))
+type Payload = typeof FeedbackPayload.Encoded
+
+const encodeJson = Schema.encodePromise(Schema.fromJsonString(Schema.Unknown))
 
 const decodeIssue = Schema.decodeUnknownPromise(
 	Schema.fromJsonString(
@@ -47,7 +49,7 @@ beforeEach(() => {
 
 const feedback = { title: "Feedback Form Submission", feedback: "The marker is wrong." }
 
-const send = async (payload: TFeedbackPayload, headers: Record<string, string> = {}) => {
+const send = async (payload: Payload, headers: Record<string, string> = {}) => {
 	const response = await handler(
 		new Request("https://example.com/api/forms/feedback", {
 			method: "POST",
@@ -56,7 +58,7 @@ const send = async (payload: TFeedbackPayload, headers: Record<string, string> =
 				"sec-fetch-site": "same-origin",
 				...headers,
 			},
-			body: await encodePayload(payload),
+			body: await encodeJson(payload),
 		}),
 	)
 
@@ -75,6 +77,51 @@ describe("feedback", () => {
 		expect(descriptions).toEqual([
 			`The marker is wrong.\n\n---\nPage: <https://example.com${page}>`,
 		])
+	})
+
+	const page = "/main-quests/bo6/terminus?utm=x#intro"
+
+	const at = (hash: string) => `Page: <https://example.com/main-quests/bo6/terminus?utm=x#${hash}>`
+
+	test("quotes the passage it is about and links to its heading", async () => {
+		const about = FeedbackSubject.Passage({ text: "Turn on teh power.", headingId: "power" })
+		expect(await send({ ...feedback, page, about })).toEqual(accepted)
+		expect(descriptions).toEqual([
+			`> Turn on teh power.\n\nThe marker is wrong.\n\n---\n${at("power")}`,
+		])
+	})
+
+	test("names the image it is about and links to it", async () => {
+		const about = FeedbackSubject.Image({
+			src: "/content/box.webp",
+			caption: "The box",
+			headingId: null,
+		})
+
+		expect(await send({ ...feedback, page, about })).toEqual(accepted)
+		expect(descriptions).toEqual([
+			`Image: [The box](<https://example.com/content/box.webp>)\n\nThe marker is wrong.\n\n---\n${at("intro")}`,
+		])
+	})
+
+	test.each([
+		[
+			"passage longer than the limit",
+			{
+				...FeedbackSubject.Passage({ text: "a", headingId: null }),
+				text: Str.repeat(PASSAGE_LIMIT + 1)("a"),
+			},
+		],
+		[
+			"image of another site",
+			{
+				...FeedbackSubject.Image({ src: "/a.png", caption: null, headingId: null }),
+				src: "//evil.example/a.png",
+			},
+		],
+	] as const)("refuses a %s", async (_, about) => {
+		expect(await send({ ...feedback, about })).toEqual({ status: 400, success: false })
+		expect(descriptions).toEqual([])
 	})
 
 	test("takes feedback from a page loaded before the form sent an address", async () => {

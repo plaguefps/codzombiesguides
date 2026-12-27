@@ -1,15 +1,16 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { Array as Arr, Match, Option, Predicate, String as Str } from "effect"
+import { Array as Arr, Match, Option, Predicate, Schema, String as Str } from "effect"
 import { describe, expect, test } from "vite-plus/test"
 import { getInteractiveMaps } from "@/data/interactive-map"
 import { findMainQuest } from "@/data/maps"
 import { findRelic } from "@/data/relics"
 import { findSideQuest } from "@/data/side-quests"
 import { findZombie } from "@/data/zombies"
+import { FeedbackSubject } from "@/forms/schemas"
 import { TipIslands } from "@/guides/vocabulary"
 import { AppRoute } from "@/routes"
-import { corpus, linksOf } from "@/tests/guides/corpus"
+import { corpus, imagesOf, linksOf } from "@/tests/guides/corpus"
 import { isInternalHref } from "@/utils/format"
 
 type Block = (typeof corpus)[number]["guide"]["document"]["blocks"][number]
@@ -24,6 +25,25 @@ describe("the guides", () => {
 		)
 
 		expect(missing).toEqual([])
+	})
+
+	test("have only images and headings that feedback can be about", () => {
+		const isSubject = Schema.is(FeedbackSubject)
+		const images = Arr.flatMap(corpus, imagesOf)
+
+		const subjects = [
+			...Arr.map(images, ({ src, caption, alt }) =>
+				FeedbackSubject.Image({ src, caption: caption ?? alt ?? null, headingId: null }),
+			),
+			...Arr.flatMap(corpus, ({ guide }) =>
+				Arr.map(guide.headings, ({ id }) =>
+					FeedbackSubject.Passage({ text: "Text", headingId: id }),
+				),
+			),
+		]
+
+		expect(images.length).toBeGreaterThan(100)
+		expect(Arr.filter(subjects, subject => !isSubject(subject))).toEqual([])
 	})
 
 	test("give each heading an id of its own", () => {

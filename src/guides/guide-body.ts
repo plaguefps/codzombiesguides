@@ -4,11 +4,12 @@ import type { Scope } from "effect"
 import type { Html as HtmlTypes } from "effect/ui/html"
 import { cn } from "cn"
 import { Array as Arr, Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Component, UiSchema } from "effect/ui"
 import { Html, Markdown } from "effect/ui/html"
 import { DialogTrigger } from "effect/ui/kit"
 import { FeaturedImage, type FeaturedImageOptions } from "@/components/featured-image"
 import { Dialog } from "@/components/ui/dialog"
+import { FeedbackRequest, GuideFeedback, ImageFeedbackButton } from "@/guides/guide-feedback"
 import { guides } from "@/guides/guide-query"
 import { inlineIslands } from "@/guides/inline-islands"
 import * as Lazy from "@/guides/lazy-islands"
@@ -61,8 +62,7 @@ const placeholder = <M>(h: HtmlTypes.H<M>) => ({
 			: h.div.class(cn("mt-8 aspect-video")).attr("aria-busy", "true"),
 })
 
-/** The written part of a guide, with its images, tips and puzzle solvers. */
-export const GuideBody = Html.component({
+const Body = Html.component({
 	name: "GuideBody",
 	props: Schema.Struct({
 		guide: guides.schema,
@@ -86,7 +86,7 @@ export const GuideBody = Html.component({
 	view: (h, { isOpen, opened }) => {
 		const { guide, class: className } = h.props
 
-		return WithTips(h, guide.tips, ({ Tip, layers }) => {
+		const written = WithTips(h, guide.tips, ({ Tip, layers }) => {
 			const placed = placeholder(h)
 
 			const islands: GuideViews = Markdown.islandsFor(GuideIslands, {
@@ -94,7 +94,7 @@ export const GuideBody = Html.component({
 					const id = `guide-image-${place}`
 
 					return h.div
-						.class(cn("relative mt-8 w-full"))
+						.class(cn("group/image relative mt-8 w-full"))
 						.attr("data-breakout", "")
 						.children(
 							DialogTrigger(h, {
@@ -116,6 +116,7 @@ export const GuideBody = Html.component({
 									class: cn("cursor-default rounded-lg sm:cursor-zoom-in"),
 								}),
 							),
+							ImageFeedbackButton(h, { key: id, props: { image } }),
 						)
 				},
 				Carousel: (h, _attributes, _content, place) =>
@@ -196,5 +197,10 @@ export const GuideBody = Html.component({
 				}),
 			)
 		})
+
+		return h.div.class(cn("contents")).children(GuideFeedback(h, {}), written)
 	},
 })
+
+/** The written part of a guide, with its images, tips and puzzle solvers. */
+export const GuideBody = Body.pipe(Component.provide([FeedbackRequest]))

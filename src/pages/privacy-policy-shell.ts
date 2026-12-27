@@ -1,4 +1,4 @@
-import type { Slot } from "@/types/ui"
+import type { PageSlot, Slot } from "@/types/ui"
 import type { Html } from "effect/ui/html"
 import { cn } from "cn"
 import { Breadcrumbs } from "@/components/layout/breadcrumbs"
@@ -6,7 +6,7 @@ import { Breadcrumbs } from "@/components/layout/breadcrumbs"
 interface PrivacyPolicyShellOptions<M> {
 	/** When the policy changed. */
 	readonly updated: Slot<M>
-	readonly body: Slot<M>
+	readonly body: PageSlot<M>
 }
 
 /** The page and title block, which its loading state shares. */

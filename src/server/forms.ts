@@ -4,32 +4,21 @@ import { Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effe
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { FormsApi } from "@/forms/api"
+import { SitePath } from "@/forms/schemas"
 import { newsletterAcknowledgements, newsletterRequest, sendContactEmail } from "@/server/email"
 import { requestOrigin } from "@/server/public-origin"
 import { emailLayer } from "@/server/services/emails"
 import { issueTrackerLayer, IssueTracker } from "@/server/services/issue-tracker"
 import { newsletterTokensLayer } from "@/server/services/newsletter-tokens"
 
-/**
- * A path on this site. Two slashes, or a slash and a backslash, would lead to another host. Without
- * spaces, control characters or angle brackets it can't end the link it is put in.
- */
-const PagePath = Schema.String.pipe(
-	Schema.check(
-		// The longest address the site makes, a map with every marker hidden, has about 1,700 characters.
-		Schema.isMaxLength(4096),
-		Schema.isPattern(/^\/(?![/\\])[^\s\p{Cc}<>]*$/u),
-	),
-)
-
-const decodePagePath = Schema.decodeUnknownOption(PagePath)
+const decodeSitePath = Schema.decodeUnknownOption(SitePath)
 
 export const submitFeedback = Effect.fnUntraced(function* (
 	{ page, ...form }: TFeedbackPayload,
 	origin: string,
 ) {
 	const issueTracker = yield* IssueTracker
-	const path = decodePagePath(page)
+	const path = decodeSitePath(page)
 
 	if (page !== undefined && Option.isNone(path))
 		yield* Effect.logWarning("Left a bad page path out of feedback")

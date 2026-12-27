@@ -1,6 +1,6 @@
 import type { Crumb } from "@/components/layout/breadcrumbs"
 import type { Guide } from "@/guides/guide"
-import type { Drawn } from "@/types/ui"
+import type { DrawnPage } from "@/types/ui"
 import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router } from "effect/ui"
@@ -39,7 +39,7 @@ interface GuidePage<Params, Found> {
 	/** The path of the record's guide. */
 	readonly guideOf: (found: Found) => string
 	readonly head: (found: Found) => ReadonlyArray<HtmlHead.Entry>
-	readonly view: <M>(h: Html.H<M>, found: Found, guide: Guide) => Drawn<M>
+	readonly view: <M>(h: Html.H<M>, found: Found, guide: Guide) => DrawnPage<M>
 	/** What the page says when nothing has the address. */
 	readonly missing: (params: Params) => {
 		/** What was asked for, such as `Relic`. */

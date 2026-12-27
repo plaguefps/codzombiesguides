@@ -10,6 +10,7 @@ import { FeaturedImage } from "@/components/featured-image"
 import { Icon } from "@/components/icons/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
+import { ImageFeedbackButton } from "@/guides/guide-feedback"
 import { Slides } from "@/guides/slides"
 import { GuideIslands } from "@/guides/vocabulary"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
@@ -166,8 +167,10 @@ export const Carousel = Html.component({
 					inViewer: false,
 					// The viewer moved it, behind the backdrop.
 					instant: isExpanded,
-					content: ({ src, caption, alt, width }, index) =>
-						h.div.class(cn("relative mt-8 w-full")).children(
+					content: (image, index) => {
+						const { src, caption, alt, width } = image
+
+						return h.div.class(cn("group/image relative mt-8 w-full")).children(
 							DialogTrigger(h, {
 								element: h.button.id(triggerId(index)).class(cn("relative z-20 w-full")),
 								props: { open: isExpanded && index === current, popupId },
@@ -184,7 +187,11 @@ export const Carousel = Html.component({
 									class: cn("cursor-zoom-in rounded-lg"),
 								}),
 							),
-						),
+							// Off screen, the other slides have nothing for the Tab key.
+							index === current &&
+								ImageFeedbackButton(h, { key: triggerId(index), props: { image } }),
+						)
+					},
 				}),
 				count > 1 && [
 					// Over the picture, whatever the height of the caption under it: the arrows in its middle and
