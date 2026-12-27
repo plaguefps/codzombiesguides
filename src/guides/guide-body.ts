@@ -9,7 +9,12 @@ import { Html, Markdown } from "effect/ui/html"
 import { DialogTrigger } from "effect/ui/kit"
 import { FeaturedImage, type FeaturedImageOptions } from "@/components/featured-image"
 import { Dialog } from "@/components/ui/dialog"
-import { FeedbackRequest, GuideFeedback, ImageFeedbackButton } from "@/guides/guide-feedback"
+import {
+	captionBesideFeedback,
+	FeedbackRequest,
+	GuideFeedback,
+	ImageFeedbackButton,
+} from "@/guides/guide-feedback"
 import { guides } from "@/guides/guide-query"
 import { inlineIslands } from "@/guides/inline-islands"
 import * as Lazy from "@/guides/lazy-islands"
@@ -113,6 +118,7 @@ const Body = Html.component({
 									height: 436,
 									caption: image.caption,
 									alt: image.alt ?? image.caption ?? "",
+									figureClass: captionBesideFeedback,
 									class: cn("cursor-default rounded-lg sm:cursor-zoom-in"),
 								}),
 							),
