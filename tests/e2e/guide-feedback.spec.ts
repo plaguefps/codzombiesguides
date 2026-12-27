@@ -149,7 +149,7 @@ test("adds an opened image to the form, over its viewer", async ({ page }) => {
 	})
 	await expect(inViewer(viewer)).toBeFocused()
 	await close.click()
-	await expect(page.getByRole("dialog")).toHaveCount(0)
+	await expect(viewer).toHaveCount(0)
 })
 
 test("closes only the form with Escape, and then the viewer", async ({ page }) => {
