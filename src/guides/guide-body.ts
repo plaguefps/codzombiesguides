@@ -3,18 +3,13 @@ import type { Drawn } from "@/types/ui"
 import type { Scope } from "effect"
 import type { Html as HtmlTypes } from "effect/ui/html"
 import { cn } from "cn"
-import { Array as Arr, Schema } from "effect"
+import { Schema } from "effect"
 import { Component, UiSchema } from "effect/ui"
 import { Html, Markdown } from "effect/ui/html"
 import { DialogTrigger } from "effect/ui/kit"
-import { FeaturedImage, type FeaturedImageOptions } from "@/components/featured-image"
+import { FeaturedImage } from "@/components/featured-image"
 import { Dialog } from "@/components/ui/dialog"
-import {
-	captionBesideFeedback,
-	FeedbackRequest,
-	GuideFeedback,
-	ImageFeedbackButton,
-} from "@/guides/guide-feedback"
+import { FeedbackRequest, GuideFeedback, ImageFeedback } from "@/guides/guide-feedback"
 import { guides } from "@/guides/guide-query"
 import { inlineIslands } from "@/guides/inline-islands"
 import * as Lazy from "@/guides/lazy-islands"
@@ -22,9 +17,9 @@ import { proseViews } from "@/guides/prose"
 import { WithTips } from "@/guides/tips"
 import { GuideIslands } from "@/guides/vocabulary"
 import { YouTubeEmbed } from "@/guides/youtube-embed"
+import { opensViewer, ViewerActions, ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
 import { getYouTubeVideoId } from "@/utils/format"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
-import { variantWebPath } from "@/utils/images/image-variant-paths"
 import richStyles from "@/styles/rich-text.module.css"
 
 const Message = UiSchema.TaggedEnum({
@@ -51,14 +46,6 @@ const imageOptions = ({ src, width }: GuideImage) => ({
 	variants: getGuideImageVariants(src, width),
 	sizes: "(max-width: 828px) 100vw, 1200px",
 })
-
-/** The full file, or on small screens the variant that still covers them. */
-const expandedSources = ({ src, width }: GuideImage): FeaturedImageOptions["sources"] => [
-	...(Arr.contains(getGuideImageVariants(src, width)?.widths ?? [], 1200)
-		? [{ media: "(max-width: 1200px)", srcSet: variantWebPath(src, 1200) }]
-		: []),
-	{ srcSet: src },
-]
 
 const placeholder = <M>(h: HtmlTypes.H<M>) => ({
 	fallback: ({ _tag }: { readonly _tag: string }): Drawn<M> =>
@@ -99,14 +86,13 @@ const Body = Html.component({
 					const id = `guide-image-${place}`
 
 					return h.div
-						.class(cn("group/image relative mt-8 w-full"))
+						.class(cn("relative mt-8 w-full"))
 						.attr("data-breakout", "")
 						.children(
 							DialogTrigger(h, {
 								element: h.button
 									.id(id)
-									// The viewer would be no larger than the image on a phone.
-									.class(cn("pointer-events-none relative z-20 w-full sm:pointer-events-auto"))
+									.class(cn("relative z-20 w-full", opensViewer))
 									// The prose styles skip what is inside a slot, so the caption keeps its own color.
 									.attr("data-slot", "dialog-trigger"),
 								props: { open: isOpen && opened?.id === id, popupId: VIEWER },
@@ -118,11 +104,10 @@ const Body = Html.component({
 									height: 436,
 									caption: image.caption,
 									alt: image.alt ?? image.caption ?? "",
-									figureClass: captionBesideFeedback,
-									class: cn("cursor-default rounded-lg sm:cursor-zoom-in"),
+									class: cn("cursor-zoom-in rounded-lg"),
 								}),
 							),
-							ImageFeedbackButton(h, { key: id, props: { image } }),
+							ImageFeedback(h, { key: id, props: { image, imageId: id, place: "guide" } }),
 						)
 				},
 				Carousel: (h, _attributes, _content, place) =>
@@ -183,23 +168,37 @@ const Body = Html.component({
 					onToggle: isOpen => Message.Toggled({ isOpen }),
 					title: label,
 					hideTitle: true,
+					description: ZOOM_HELP,
+					hideDescription: true,
 					hideClose: true,
-					class: cn("border-none bg-transparent p-0 sm:max-w-[calc(80%)]"),
-					content:
-						opened !== null &&
+					// Never smaller than the image in the guide, with room above it for the button that closes it.
+					class: cn(
+						"border-none bg-transparent p-0 ring-0 sm:max-w-[min(100vw-4rem,(100dvh-6rem)*16/9,80rem)]",
+					),
+					content: opened !== null && [
 						h.button
-							.attrs({ type: "button", "aria-label": "Close" })
-							.on("click", Message.Toggled({ isOpen: false }))
+							.class(cn("rounded-lg"))
+							.attrs({ type: "button", "aria-label": "Zoom image" })
 							.children(
-								FeaturedImage(h, {
-									...imageOptions(opened.image),
+								// The full file, requested only once the reader opens the image.
+								ZoomableImage(h, {
+									isShown: isOpen,
+									image: opened.image.src,
 									width: 1920,
 									height: 1080,
 									alt: opened.image.alt ?? "",
-									sources: expandedSources(opened.image),
-									class: cn("cursor-zoom-out rounded-lg"),
+									class: cn("rounded-lg"),
 								}),
 							),
+						ViewerActions(
+							h,
+							Message.Toggled({ isOpen: false }),
+							ImageFeedback(h, {
+								key: opened.id,
+								props: { image: opened.image, imageId: opened.id, place: "viewer" },
+							}),
+						),
+					],
 				}),
 			)
 		})

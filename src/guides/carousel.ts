@@ -10,9 +10,10 @@ import { FeaturedImage } from "@/components/featured-image"
 import { Icon } from "@/components/icons/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
-import { captionBesideFeedback, ImageFeedbackButton } from "@/guides/guide-feedback"
+import { ImageFeedback } from "@/guides/guide-feedback"
 import { Slides } from "@/guides/slides"
 import { GuideIslands } from "@/guides/vocabulary"
+import { opensViewer, ViewerActions, ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
 
 const Message = UiSchema.TaggedEnum({
@@ -58,6 +59,7 @@ export const Carousel = Html.component({
 	view: (h, { index: current, isExpanded }) => {
 		const { id, slides } = h.props
 		const count = slides.length
+		const opened = slides[current]
 		const popupId = `${id}-viewer`
 		const triggerId = (index: number) => `${id}-${index}`
 
@@ -170,9 +172,11 @@ export const Carousel = Html.component({
 					content: (image, index) => {
 						const { src, caption, alt, width } = image
 
-						return h.div.class(cn("group/image relative mt-8 w-full")).children(
+						return h.div.class(cn("relative mt-8 w-full")).children(
 							DialogTrigger(h, {
-								element: h.button.id(triggerId(index)).class(cn("relative z-20 w-full")),
+								element: h.button
+									.id(triggerId(index))
+									.class(cn("relative z-20 w-full", opensViewer)),
 								props: { open: isExpanded && index === current, popupId },
 								onPress: Message.PressedSlide({ index }),
 							}).children(
@@ -184,13 +188,15 @@ export const Carousel = Html.component({
 									caption,
 									alt: alt ?? caption ?? "",
 									sizes: "(max-width: 828px) 100vw, 1200px",
-									figureClass: captionBesideFeedback,
 									class: cn("cursor-zoom-in rounded-lg"),
 								}),
 							),
 							// Off screen, the other slides have nothing for the Tab key.
 							index === current &&
-								ImageFeedbackButton(h, { key: triggerId(index), props: { image } }),
+								ImageFeedback(h, {
+									key: triggerId(index),
+									props: { image, imageId: triggerId(index), place: "guide" },
+								}),
 						)
 					},
 				}),
@@ -220,47 +226,49 @@ export const Carousel = Html.component({
 					onToggle: isExpanded => Message.Toggled({ isExpanded }),
 					title: "Image carousel",
 					hideTitle: true,
-					description:
-						"Swipe or use the arrow keys and navigation buttons to browse the images. Click the image or outside the viewer to close it.",
+					description: `Swipe or use the arrow keys and navigation buttons to browse the images. ${ZOOM_HELP} Press Escape or click outside the viewer to close it.`,
 					hideDescription: true,
 					hideClose: true,
-					class: cn("cursor-zoom-out border-none bg-transparent p-0 ring-0 sm:max-w-[90vw]"),
+					class: cn("border-none bg-transparent p-0 ring-0 sm:max-w-[min(90vw,80rem)]"),
 					// The first button in it is the previous arrow, which does nothing on the first slide.
 					focused: h.div
 						.class(cn("relative grid w-full min-w-0 grid-cols-[minmax(0,1fr)] outline-none"))
 						.on("keydown", keyboard, { preventDefault: true })
 						.children(
-							h.div
-								.class(cn("contents"))
-								.on("click", Message.Toggled({ isExpanded: false }))
-								.children(
-									row({
-										inViewer: true,
-										instant: false,
-										content: ({ src, caption, alt, width }) =>
-											FeaturedImage(h, {
-												image: src,
-												variants: getGuideImageVariants(src, width),
-												width: 1920,
-												height: 1080,
-												caption,
-												alt: alt ?? caption ?? "",
-												sizes: "(max-width: 1920px) 100vw, 1920px",
-												figureClass: cn(
-													pictureAndCaption,
-													"justify-items-center rounded-lg bg-background text-foreground shadow-lg [&>figcaption]:m-0 [&>figcaption]:w-full [&>figcaption]:px-4 [&>figcaption]:py-3 [&>figcaption]:text-center [&>figcaption]:text-base [&>figcaption]:leading-relaxed",
-												),
-												class: cn(
-													"aspect-auto h-auto max-h-[calc(100dvh-12rem)] rounded-lg object-contain",
-												),
-											}),
+							row({
+								inViewer: true,
+								instant: false,
+								content: ({ src, caption, alt }, index) =>
+									ZoomableImage(h, {
+										isShown: isExpanded && index === current,
+										image: src,
+										width: 1920,
+										height: 1080,
+										caption,
+										alt: alt ?? caption ?? "",
+										figureClass: cn(
+											pictureAndCaption,
+											"justify-items-center rounded-lg bg-background text-foreground shadow-lg [&>figcaption]:m-0 [&>figcaption]:w-full [&>figcaption]:px-4 [&>figcaption]:py-3 [&>figcaption]:text-center [&>figcaption]:text-base [&>figcaption]:leading-relaxed",
+										),
+										class: cn(
+											"aspect-auto h-auto max-h-[calc(100dvh-12rem)] rounded-lg object-contain",
+										),
 									}),
-								),
+							}),
 							count > 1 && [
 								arrow("previous", "col-start-1 row-start-1 ml-2 justify-self-start md:ml-4"),
 								arrow("next", "col-start-1 row-start-1 mr-2 justify-self-end md:mr-4"),
 								dots("row-start-3 mx-auto mt-3 flex"),
 							],
+							ViewerActions(
+								h,
+								Message.Toggled({ isExpanded: false }),
+								opened !== undefined &&
+									ImageFeedback(h, {
+										key: triggerId(current),
+										props: { image: opened, imageId: triggerId(current), place: "viewer" },
+									}),
+							),
 						),
 				}),
 			)
