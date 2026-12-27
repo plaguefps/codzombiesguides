@@ -218,7 +218,7 @@ export const Carousel = Html.component({
 					description: `Swipe or use the arrow keys and navigation buttons to browse the images. ${ZOOM_HELP} Press Escape or click outside the viewer to close it.`,
 					hideDescription: true,
 					hideClose: true,
-					class: cn("border-none bg-transparent p-0 ring-0 sm:max-w-[90vw]"),
+					class: cn("border-none bg-transparent p-0 ring-0 sm:max-w-[min(90vw,80rem)]"),
 					// The first button in it is the previous arrow, which does nothing on the first slide.
 					focused: h.div
 						.class(cn("relative grid w-full min-w-0 grid-cols-[minmax(0,1fr)] outline-none"))

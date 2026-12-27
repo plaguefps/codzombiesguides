@@ -189,32 +189,40 @@ test.describe("in a narrow window", () => {
 	})
 })
 
-test.describe("on a phone", () => {
-	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+for (const [device, viewport] of [
+	["a phone", { width: 390, height: 844 }],
+	["a tablet", { width: 1180, height: 820 }],
+] as const) {
+	test.describe(`on ${device}`, () => {
+		test.use({ viewport, isMobile: true, hasTouch: true })
 
-	test("doesn't open an image, which already fills the screen", async ({ page }) => {
-		for (const name of ["Crane Button", caption]) {
-			const { x, y } = middleOf(await boxOf(await shownImage(page, name)))
-			await page.touchscreen.tap(x, y)
-		}
+		test("doesn't open an image, which a pinch of the page zooms", async ({
+			page,
+			browserName,
+		}) => {
+			test.skip(browserName !== "chromium", "The others report a mouse even as a phone")
 
-		// Longer than a viewer takes to open.
-		await page.waitForTimeout(500)
-		await expect(page.getByRole("dialog")).toHaveCount(0)
+			for (const name of ["Crane Button", caption]) {
+				const { x, y } = middleOf(await boxOf(await shownImage(page, name)))
+				await page.touchscreen.tap(x, y)
+			}
+
+			// Longer than a viewer takes to open.
+			await page.waitForTimeout(500)
+			await expect(page.getByRole("dialog")).toHaveCount(0)
+		})
 	})
-})
+}
 
-test.describe("on a tablet", () => {
-	test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true })
+test.describe("on a large screen", () => {
+	test.use({ viewport: { width: 2400, height: 1400 }, deviceScaleFactor: 1 })
 
-	test("opens an image larger than in the guide, and zooms it on a tap", async ({ page }) => {
-		const { width } = await boxOf(await shownImage(page, "Crane Button"))
+	test("opens images no wider than 1280 pixels", async ({ page }) => {
 		const { image } = await openImage(page)
-		const fitted = await boxOf(image)
-		expect(fitted.width).toBeGreaterThan(width)
+		expect((await boxOf(image)).width).toBeCloseTo(1280, 0)
+		await page.keyboard.press("Escape")
 
-		const { x, y } = middleOf(fitted)
-		await page.touchscreen.tap(x, y)
-		await expect.poll(async () => (await boxOf(image)).width / fitted.width).toBeCloseTo(2.5, 3)
+		const carousel = await openCarousel(page)
+		expect((await boxOf(carousel.image)).width).toBeCloseTo(1280, 0)
 	})
 })

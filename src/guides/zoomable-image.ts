@@ -15,10 +15,10 @@ export interface ZoomableImageOptions<M> extends Omit<FeaturedImageOptions<M>, "
 }
 
 /**
- * Whether a guide's image opens a viewer when pressed. On a narrow screen the image already fills it,
- * and the browser's own pinch zooms it.
+ * Whether a guide's image opens a viewer when pressed. It takes a mouse or trackpad, as a pinch zooms
+ * the page on a touch screen, and a window that the image doesn't already fill.
  */
-export const opensViewer = cn("pointer-events-none md:pointer-events-auto")
+export const opensViewer = cn("pointer-events-none md:pointer-fine:pointer-events-auto")
 
 /** Closes a viewer from above its corner, clear of the picture, where a click zooms. */
 export const ViewerClose = <M>(h: Html.H<M>, onClose: M) =>

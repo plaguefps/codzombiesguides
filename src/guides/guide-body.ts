@@ -170,9 +170,9 @@ export const GuideBody = Html.component({
 					description: ZOOM_HELP,
 					hideDescription: true,
 					hideClose: true,
-					// Never smaller than the image in the guide, and with room above it for the button that closes it.
+					// Never smaller than the image in the guide, with room above it for the button that closes it.
 					class: cn(
-						"border-none bg-transparent p-0 ring-0 sm:max-w-[min(100vw-4rem,(100dvh-6rem)*16/9)]",
+						"border-none bg-transparent p-0 ring-0 sm:max-w-[min(100vw-4rem,(100dvh-6rem)*16/9,80rem)]",
 					),
 					content: opened !== null && [
 						h.button

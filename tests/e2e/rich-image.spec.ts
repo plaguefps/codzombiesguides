@@ -2,13 +2,9 @@ import { expect, test } from "./test"
 
 const caption = "Fishery Island - on top of the stick hut in front of Juggernog"
 
-for (const { width, touch } of [
-	{ width: 1440, touch: false },
-	{ width: 800, touch: false },
-	{ width: 800, touch: true },
-]) {
-	test.describe(`expanded guide image at ${width}px with ${touch ? "touch" : "a mouse"}`, () => {
-		test.use({ viewport: { width, height: 900 }, deviceScaleFactor: 1, hasTouch: touch })
+for (const width of [1440, 800]) {
+	test.describe(`expanded guide image at ${width}px`, () => {
+		test.use({ viewport: { width, height: 900 }, deviceScaleFactor: 1 })
 
 		test("loads the full file, which stays sharp when zoomed", async ({ page }) => {
 			await page.goto("/side-quests/black-ops-7/totenreich/hidden-power-ups-totenreich")
