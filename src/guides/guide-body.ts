@@ -16,6 +16,7 @@ import { proseViews } from "@/guides/prose"
 import { WithTips } from "@/guides/tips"
 import { GuideIslands } from "@/guides/vocabulary"
 import { YouTubeEmbed } from "@/guides/youtube-embed"
+import { ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
 import { getYouTubeVideoId } from "@/utils/format"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
 import { variantWebPath } from "@/utils/images/image-variant-paths"
@@ -46,10 +47,16 @@ const imageOptions = ({ src, width }: GuideImage) => ({
 	sizes: "(max-width: 828px) 100vw, 1200px",
 })
 
-/** The full file, or on small screens the variant that still covers them. */
+/**
+ * The full file, or on small touch screens the variant that still covers them. With a mouse the
+ * picture can be zoomed, so it needs the full file at any width.
+ */
 const expandedSources = ({ src, width }: GuideImage): FeaturedImageOptions["sources"] => [
 	...(Arr.contains(getGuideImageVariants(src, width)?.widths ?? [], 1200)
-		? [{ media: "(max-width: 1200px)", srcSet: variantWebPath(src, 1200) }]
+		? [
+				{ media: "(pointer: fine)", srcSet: src },
+				{ media: "(max-width: 1200px)", srcSet: variantWebPath(src, 1200) },
+			]
 		: []),
 	{ srcSet: src },
 ]
@@ -176,6 +183,8 @@ export const GuideBody = Html.component({
 					onToggle: isOpen => Message.Toggled({ isOpen }),
 					title: label,
 					hideTitle: true,
+					description: ZOOM_HELP,
+					hideDescription: true,
 					hideClose: true,
 					class: cn("border-none bg-transparent p-0 sm:max-w-[calc(80%)]"),
 					content:
@@ -184,13 +193,14 @@ export const GuideBody = Html.component({
 							.attrs({ type: "button", "aria-label": "Close" })
 							.on("click", Message.Toggled({ isOpen: false }))
 							.children(
-								FeaturedImage(h, {
+								ZoomableImage(h, {
+									isShown: isOpen,
 									...imageOptions(opened.image),
 									width: 1920,
 									height: 1080,
 									alt: opened.image.alt ?? "",
 									sources: expandedSources(opened.image),
-									class: cn("cursor-zoom-out rounded-lg"),
+									class: cn("rounded-lg"),
 								}),
 							),
 				}),

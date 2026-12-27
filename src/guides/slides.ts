@@ -3,6 +3,7 @@ import { Effect, Queue, Schema, Stream } from "effect"
 import { Mount } from "effect/ui"
 import { HtmlMount } from "effect/ui/html"
 import EmblaCarousel from "embla-carousel"
+import { isZoomed } from "@/guides/zoom-image"
 
 const NEAR = "400px 0px"
 
@@ -13,6 +14,8 @@ const NEAR = "400px 0px"
  * Embla measures every slide as it starts, which would lay out the whole guide while the browser
  * takes over the page. A row on its first slide looks the same before it starts, so it waits until
  * it nears the screen, or until it is to show another slide.
+ *
+ * A drag on a picture zoomed by `ZoomImage` moves the picture, so the row leaves it alone.
  */
 export const Slides = Mount.makeStream(
 	"Slides",
@@ -26,7 +29,10 @@ export const Slides = Mount.makeStream(
 				const start = () => {
 					if (embla !== undefined) return embla
 
-					const started = EmblaCarousel(viewport, { startIndex: latest })
+					const started = EmblaCarousel(viewport, {
+						startIndex: latest,
+						watchDrag: (_, { target }) => !isZoomed(target),
+					})
 
 					started.on("select", () => Queue.offerUnsafe(queue, started.selectedScrollSnap()))
 					embla = started

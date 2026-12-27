@@ -17,7 +17,6 @@ import {
 	easeOut,
 	liftForPopup,
 	parseBoxAttribute,
-	wheelDeltaZoom,
 } from "@/map/motion"
 import { sharpenerFor } from "@/map/sharpen"
 import { LayerTiles, tileSetOf } from "@/map/tiles"
@@ -42,6 +41,7 @@ import {
 } from "@/map/view"
 import { REDUCED_MOTION } from "@/utils/constants"
 import { onNextFrame } from "@/utils/frames"
+import { wheelDeltaZoom } from "@/utils/wheel-zoom"
 
 /** The marker popup, which the page draws after the map. */
 export const POPUP_ID = "map-marker-popup"
