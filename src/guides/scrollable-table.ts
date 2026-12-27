@@ -68,7 +68,10 @@ const ScrollTable = Command.make(
 	}),
 )
 
-/** Draws a table that scrolls sideways when it is too wide, with an arrow on each side that has more of it. */
+/**
+ * Draws a table that scrolls sideways when it is too wide, with an arrow on each side that has more of
+ * it. A touch screen gets no arrows, as a swipe does the same.
+ */
 export const ScrollableTable = Html.component({
 	name: "ScrollableTable",
 	slots: ["table"],
@@ -119,7 +122,7 @@ export const ScrollableTable = Html.component({
 						cn(
 							"scroll-fade-x overflow-x-auto",
 							// Keeps the height of the scrollbar, so the page below doesn't move.
-							position !== "none" && "[scrollbar-color:transparent_transparent]",
+							position !== "none" && "pointer-fine:[scrollbar-color:transparent_transparent]",
 						),
 					)
 					.onMount(WatchPosition().pipe(Mount.map(position => Message.Moved({ position }))))
@@ -128,7 +131,7 @@ export const ScrollableTable = Html.component({
 					h.div
 						.class(
 							cn(
-								"pointer-events-none absolute inset-0 z-10 flex items-center justify-between px-2",
+								"pointer-events-none absolute inset-0 z-10 flex items-center justify-between px-2 pointer-coarse:hidden",
 							),
 						)
 						.children(arrow("left"), arrow("right")),
