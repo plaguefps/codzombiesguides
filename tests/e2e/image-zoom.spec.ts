@@ -44,6 +44,13 @@ const boxOf = async (item: Locator) => {
 	return box
 }
 
+const shownImage = async (page: Page, name: string) => {
+	const image = page.getByRole("img", { name, exact: true }).first()
+	await image.scrollIntoViewIfNeeded()
+
+	return image
+}
+
 const fileOf = (image: Locator) => image.evaluate((node: HTMLImageElement) => node.currentSrc)
 
 /** Turns the wheel over a point of the image, as shares of its size, and waits for the zoom to end. */
@@ -68,7 +75,7 @@ const middleOf = ({ x, y, width, height }: Awaited<ReturnType<typeof boxOf>>) =>
 	y: y + height / 2,
 })
 
-test("zooms a guide's image around the pointer, drags it and closes on a click", async ({
+test("zooms a guide's image around the pointer, drags it and fits it again on a click", async ({
 	page,
 }) => {
 	const { dialog, image } = await openImage(page)
@@ -92,13 +99,37 @@ test("zooms a guide's image around the pointer, drags it and closes on a click",
 	await expect(dialog).toBeVisible()
 
 	await page.mouse.click(middleOf(fitted).x, middleOf(fitted).y)
+	await expect.poll(async () => (await boxOf(image)).width).toBeCloseTo(fitted.width, 0)
+	await dialog.getByRole("button", { name: "Close" }).click()
 	await expect(dialog).toHaveCount(0)
 
 	const reopened = await openImage(page)
 	await expect.poll(async () => (await boxOf(reopened.image)).width).toBeCloseTo(fitted.width, 0)
 })
 
-test("zooms with the keys, and closes with Enter and Escape", async ({ page }) => {
+test.describe("on a screen of ordinary density", () => {
+	test.use({ deviceScaleFactor: 1 })
+
+	test("requests the full file only once the image is opened, and zooms on a click", async ({
+		page,
+	}) => {
+		const requested = page.waitForRequest(/totenreich-crane-button\.webp$/)
+		const inGuide = page.getByRole("button", { name: "Crane Button" }).locator("img")
+		await inGuide.scrollIntoViewIfNeeded()
+		await expect.poll(() => fileOf(inGuide)).toMatch(/crane-button-1200\.webp$/)
+
+		const { image } = await openImage(page)
+		await requested
+		const fitted = await boxOf(image)
+		await page.mouse.click(fitted.x + fitted.width / 4, fitted.y + fitted.height / 4)
+		await expect.poll(async () => (await boxOf(image)).width / fitted.width).toBeCloseTo(2.5, 3)
+		const zoomed = await boxOf(image)
+		expect(zoomed.x + zoomed.width / 4).toBeCloseTo(fitted.x + fitted.width / 4, -1)
+		expect(zoomed.y + zoomed.height / 4).toBeCloseTo(fitted.y + fitted.height / 4, -1)
+	})
+})
+
+test("zooms with the keys, and closes with Escape", async ({ page }) => {
 	const { dialog, image } = await openImage(page)
 	const { width } = await boxOf(image)
 	const scale = async () => (await boxOf(image)).width / width
@@ -113,9 +144,7 @@ test("zooms with the keys, and closes with Enter and Escape", async ({ page }) =
 	await expect.poll(scale).toBeCloseTo(1, 3)
 
 	await page.keyboard.press("Enter")
-	await expect(dialog).toHaveCount(0)
-	await openImage(page)
-	await page.keyboard.press("+")
+	await expect.poll(scale).toBeCloseTo(2.5, 3)
 	await page.keyboard.press("Escape")
 	await expect(dialog).toHaveCount(0)
 })
@@ -161,12 +190,31 @@ test.describe("in a narrow window", () => {
 })
 
 test.describe("on a phone", () => {
-	test.use({ viewport: { width: 740, height: 900 }, isMobile: true, hasTouch: true })
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-	test("keeps the smaller file and leaves out the hint", async ({ page, browserName }) => {
-		test.skip(browserName !== "chromium", "The others report a mouse even as a phone")
-		const { dialog, image } = await openCarousel(page)
-		await expect.poll(() => fileOf(image)).toMatch(/-1200\.webp$/)
-		await expect(dialog.getByText("Scroll to zoom").first()).toBeHidden()
+	test("doesn't open an image, which already fills the screen", async ({ page }) => {
+		for (const name of ["Crane Button", caption]) {
+			const { x, y } = middleOf(await boxOf(await shownImage(page, name)))
+			await page.touchscreen.tap(x, y)
+		}
+
+		// Longer than a viewer takes to open.
+		await page.waitForTimeout(500)
+		await expect(page.getByRole("dialog")).toHaveCount(0)
+	})
+})
+
+test.describe("on a tablet", () => {
+	test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true })
+
+	test("opens an image larger than in the guide, and zooms it on a tap", async ({ page }) => {
+		const { width } = await boxOf(await shownImage(page, "Crane Button"))
+		const { image } = await openImage(page)
+		const fitted = await boxOf(image)
+		expect(fitted.width).toBeGreaterThan(width)
+
+		const { x, y } = middleOf(fitted)
+		await page.touchscreen.tap(x, y)
+		await expect.poll(async () => (await boxOf(image)).width / fitted.width).toBeCloseTo(2.5, 3)
 	})
 })

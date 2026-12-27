@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Slides } from "@/guides/slides"
 import { GuideIslands } from "@/guides/vocabulary"
-import { ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
+import { opensViewer, ViewerClose, ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
 
 const Message = UiSchema.TaggedEnum({
@@ -170,7 +170,9 @@ export const Carousel = Html.component({
 					content: ({ src, caption, alt, width }, index) =>
 						h.div.class(cn("relative mt-8 w-full")).children(
 							DialogTrigger(h, {
-								element: h.button.id(triggerId(index)).class(cn("relative z-20 w-full")),
+								element: h.button
+									.id(triggerId(index))
+									.class(cn("relative z-20 w-full", opensViewer)),
 								props: { open: isExpanded && index === current, popupId },
 								onPress: Message.PressedSlide({ index }),
 							}).children(
@@ -213,48 +215,41 @@ export const Carousel = Html.component({
 					onToggle: isExpanded => Message.Toggled({ isExpanded }),
 					title: "Image carousel",
 					hideTitle: true,
-					description: `Swipe or use the arrow keys and navigation buttons to browse the images. ${ZOOM_HELP} Click the image or outside the viewer to close it.`,
+					description: `Swipe or use the arrow keys and navigation buttons to browse the images. ${ZOOM_HELP} Press Escape or click outside the viewer to close it.`,
 					hideDescription: true,
 					hideClose: true,
-					class: cn("cursor-zoom-out border-none bg-transparent p-0 ring-0 sm:max-w-[90vw]"),
+					class: cn("border-none bg-transparent p-0 ring-0 sm:max-w-[90vw]"),
 					// The first button in it is the previous arrow, which does nothing on the first slide.
 					focused: h.div
 						.class(cn("relative grid w-full min-w-0 grid-cols-[minmax(0,1fr)] outline-none"))
 						.on("keydown", keyboard, { preventDefault: true })
 						.children(
-							h.div
-								.class(cn("contents"))
-								.on("click", Message.Toggled({ isExpanded: false }))
-								.children(
-									row({
-										inViewer: true,
-										instant: false,
-										content: ({ src, caption, alt, width }, index) =>
-											ZoomableImage(h, {
-												isShown: isExpanded && index === current,
-												image: src,
-												variants: getGuideImageVariants(src, width),
-												width: 1920,
-												height: 1080,
-												caption,
-												alt: alt ?? caption ?? "",
-												// With a mouse the picture can be zoomed, so it needs the full file at any width.
-												sizes: "(pointer: fine) 1920px, (max-width: 1920px) 100vw, 1920px",
-												figureClass: cn(
-													pictureAndCaption,
-													"justify-items-center rounded-lg bg-background text-foreground shadow-lg [&>figcaption]:m-0 [&>figcaption]:w-full [&>figcaption]:px-4 [&>figcaption]:py-3 [&>figcaption]:text-center [&>figcaption]:text-base [&>figcaption]:leading-relaxed",
-												),
-												class: cn(
-													"aspect-auto h-auto max-h-[calc(100dvh-12rem)] rounded-lg object-contain",
-												),
-											}),
+							row({
+								inViewer: true,
+								instant: false,
+								content: ({ src, caption, alt }, index) =>
+									ZoomableImage(h, {
+										isShown: isExpanded && index === current,
+										image: src,
+										width: 1920,
+										height: 1080,
+										caption,
+										alt: alt ?? caption ?? "",
+										figureClass: cn(
+											pictureAndCaption,
+											"justify-items-center rounded-lg bg-background text-foreground shadow-lg [&>figcaption]:m-0 [&>figcaption]:w-full [&>figcaption]:px-4 [&>figcaption]:py-3 [&>figcaption]:text-center [&>figcaption]:text-base [&>figcaption]:leading-relaxed",
+										),
+										class: cn(
+											"aspect-auto h-auto max-h-[calc(100dvh-12rem)] rounded-lg object-contain",
+										),
 									}),
-								),
+							}),
 							count > 1 && [
 								arrow("previous", "col-start-1 row-start-1 ml-2 justify-self-start md:ml-4"),
 								arrow("next", "col-start-1 row-start-1 mr-2 justify-self-end md:mr-4"),
 								dots("row-start-3 mx-auto mt-3 flex"),
 							],
+							ViewerClose(h, Message.Toggled({ isExpanded: false })),
 						),
 				}),
 			)

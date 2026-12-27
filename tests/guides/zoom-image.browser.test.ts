@@ -109,6 +109,12 @@ const openViewer = Effect.gen(function* () {
 			button.dispatchEvent(
 				new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
 			),
+		pressDown: (x: number) => fire("pointerdown", x, 200),
+		click: (x: number, y: number, pointerType = "mouse") => {
+			fire("pointerdown", x, y, { pointerType })
+			fire("pointerup", x, y, { buttons: 0, pointerType })
+			fire("click", x, y, { detail: 1 })
+		},
 		drag: (from: number, to: number, pointerType = "mouse") => {
 			fire("pointerdown", from, 200, { pointerType })
 			fire("pointermove", to, 200, { pointerType })
@@ -181,6 +187,38 @@ describe("the wheel", () => {
 	)
 })
 
+describe("a click", () => {
+	for (const pointer of ["mouse", "touch"]) {
+		it.effect(
+			`with a ${pointer} zooms in on the point under it, and the next one fits it again`,
+			() =>
+				Effect.gen(function* () {
+					const { click, settle, view } = yield* openViewer
+
+					click(600, 300, pointer)
+					settle()
+					expect(view().scale).toBeCloseTo(2.5)
+					expect(view().x).toBeCloseTo(-300)
+					expect(view().y).toBeCloseTo(-150)
+
+					click(100, 100, pointer)
+					settle()
+					expect(view()).toEqual({ scale: 1, x: 0, y: 0 })
+				}),
+		)
+	}
+
+	it.effect("beside the image doesn't zoom it", () =>
+		Effect.gen(function* () {
+			const { button, settle, view } = yield* openViewer
+
+			button.click()
+			settle()
+			expect(view().scale).toBe(1)
+		}),
+	)
+})
+
 describe("the keys", () => {
 	it.effect("zoom in, out and back to the fitted size", () =>
 		Effect.gen(function* () {
@@ -245,11 +283,11 @@ describe("a drag", () => {
 
 	it.effect("leaves the image fitted when a press stops a zoom before it starts", () =>
 		Effect.gen(function* () {
-			const { wheel, drag, view, isZoomed } = yield* openViewer
+			const { wheel, pressDown, view, isZoomed } = yield* openViewer
 
 			wheel({ deltaY: -500 })
 			expect(isZoomed()).toBe(true)
-			drag(400, 400)
+			pressDown(400)
 			expect(view().scale).toBe(1)
 			expect(isZoomed()).toBe(false)
 		}),

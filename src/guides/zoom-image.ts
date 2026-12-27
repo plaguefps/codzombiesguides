@@ -46,6 +46,9 @@ const MIDDLE: Offset = { x: 0, y: 0 }
 
 const KEY_STEP = 1.5
 
+/** How far a click zooms a fitted picture: enough to read a small detail, and still know where it is. */
+const CLICK_SCALE = 2.5
+
 /** The scale each key zooms to from the one the picture is at or gliding to. */
 const KEYS = new Map<string, (scale: number) => number>([
 	["+", scale => scale * KEY_STEP],
@@ -55,8 +58,8 @@ const KEYS = new Map<string, (scale: number) => number>([
 ])
 
 /**
- * Lets the reader zoom the image in a frame by wheel, trackpad pinch or keys, and drag it once
- * zoomed. The wheel and the keys work anywhere in the dialog around it, as its buttons can lie over
+ * Lets the reader zoom the image in a frame by click, wheel, trackpad pinch or keys, and drag it once
+ * zoomed. A click zooms in on the point under it, and one on a zoomed image fits it again. The wheel and the keys work anywhere in the dialog around it, as its buttons can lie over
  * the image and hold the focus. An image that isn't shown goes back to its fitted size. The frame has
  * `data-zoomed` while the image is larger, and `data-dragging` while it is dragged.
  */
@@ -134,8 +137,15 @@ export const ZoomImage = Mount.make(
 				})
 			}
 
+			/** A point of the screen, measured from the frame's middle. */
+			const anchorAt = ({ clientX, clientY }: MouseEvent): Offset => {
+				const { left, top, width, height } = frame.getBoundingClientRect()
+
+				return { x: clientX - left - width / 2, y: clientY - top - height / 2 }
+			}
+
 			const onWheel = (event: WheelEvent) => {
-				const { left, top, right, bottom, width, height } = frame.getBoundingClientRect()
+				const { left, top, right, bottom } = frame.getBoundingClientRect()
 				const { clientX, clientY, deltaY, deltaMode, ctrlKey } = event
 
 				const isOver =
@@ -145,7 +155,7 @@ export const ZoomImage = Mount.make(
 				if (!isShown || !isOver || deltaY === 0) return
 				event.preventDefault()
 				const ratio = 2 ** wheelDeltaZoom(deltaY, deltaMode, ctrlKey)
-				const anchor = { x: clientX - left - width / 2, y: clientY - top - height / 2 }
+				const anchor = anchorAt(event)
 
 				// A pinch already moves in small steps, and must keep up with the fingers.
 				if (ctrlKey) jumpTo(view.scale * ratio, anchor)
@@ -209,14 +219,23 @@ export const ZoomImage = Mount.make(
 				show(panBy(view, command.by, layout()))
 			}
 
-			// Before the viewer hears it, as a click on the image closes it.
+			// Before the viewer hears it, as the click of a drag that ends off the image would close it.
 			const onClick = (event: MouseEvent) => {
 				// A click from Enter or Space has no pointer behind it.
-				if (event.detail === 0) return
+				const hasPointer = event.detail !== 0
 
-				if (!ZoomGestureCommand.$is("BlockClick")(send(ZoomGestureEvent.Clicked()))) return
-				event.stopPropagation()
-				event.preventDefault()
+				if (hasPointer && ZoomGestureCommand.$is("BlockClick")(send(ZoomGestureEvent.Clicked()))) {
+					event.stopPropagation()
+					event.preventDefault()
+
+					return
+				}
+
+				// The keys click the button around the frame, if it has one.
+				const target = hasPointer ? frame : (frame.closest("button") ?? frame)
+
+				if (!isShown || !(event.target instanceof Node) || !target.contains(event.target)) return
+				glideTo(isZoomed(frame) ? fitted.scale : CLICK_SCALE, hasPointer ? anchorAt(event) : MIDDLE)
 			}
 
 			const page = frame.ownerDocument

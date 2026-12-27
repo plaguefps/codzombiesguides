@@ -1,6 +1,9 @@
 import type { Html } from "effect/ui/html"
 import { cn } from "cn"
+import { X } from "lucide"
 import { FeaturedImage, type FeaturedImageOptions } from "@/components/featured-image"
+import { Icon } from "@/components/icons/icon"
+import { Button } from "@/components/ui/button"
 import { ZoomImage } from "@/guides/zoom-image"
 
 /** For the description of a viewer, which only screen readers hear. */
@@ -11,7 +14,23 @@ export interface ZoomableImageOptions<M> extends Omit<FeaturedImageOptions<M>, "
 	readonly isShown: boolean
 }
 
-/** The image of a viewer that a click closes, which the reader can zoom and drag. */
+/**
+ * Whether a guide's image opens a viewer when pressed. On a narrow screen the image already fills it,
+ * and the browser's own pinch zooms it.
+ */
+export const opensViewer = cn("pointer-events-none md:pointer-events-auto")
+
+/** Closes a viewer from above its corner, clear of the picture, where a click zooms. */
+export const ViewerClose = <M>(h: Html.H<M>, onClose: M) =>
+	Button(h, {
+		variant: "outline",
+		size: "icon",
+		class: cn("absolute -top-10 right-0 rounded-full dark:bg-popover dark:hover:bg-muted"),
+	})
+		.on("click", onClose)
+		.children(Icon(h, X), h.span.class(cn("sr-only")).children("Close"))
+
+/** The image of a viewer, which the reader can zoom and drag. */
 export const ZoomableImage = <M>(h: Html.H<M>, { isShown, ...options }: ZoomableImageOptions<M>) =>
 	FeaturedImage(h, {
 		...options,
@@ -19,7 +38,7 @@ export const ZoomableImage = <M>(h: Html.H<M>, { isShown, ...options }: Zoomable
 			h.div
 				.class(
 					cn(
-						"group/zoom relative w-full cursor-zoom-out overflow-hidden rounded-lg select-none data-zoomed:cursor-grab data-zoomed:touch-pinch-zoom data-zoomed:data-dragging:cursor-grabbing",
+						"group/zoom relative w-full cursor-zoom-in touch-manipulation overflow-hidden rounded-lg select-none data-zoomed:cursor-zoom-out data-zoomed:touch-pinch-zoom data-zoomed:data-dragging:cursor-grabbing",
 					),
 				)
 				.onMount(ZoomImage({ isShown }))
@@ -34,6 +53,6 @@ export const ZoomableImage = <M>(h: Html.H<M>, { isShown, ...options }: Zoomable
 							),
 						)
 						.attr("aria-hidden", "true")
-						.children("Scroll to zoom"),
+						.children("Click or scroll to zoom"),
 				),
 	})
