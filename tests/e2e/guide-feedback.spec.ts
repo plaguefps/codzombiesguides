@@ -1,14 +1,11 @@
 import { expectHydrated } from "./helpers/ui"
-import { expect, type Page, test } from "./test"
+import { expect, type Locator, type Page, test } from "./test"
 
 const text = "This main quest has our crew follow the Twins"
 
 const passage = (page: Page) => page.locator("#body p", { hasText: text }).first()
 
 const button = (page: Page) => page.locator("#passage-feedback")
-
-const imageButton = (page: Page) =>
-	page.getByRole("button", { name: "Give feedback on this image" }).first()
 
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Feedback Submission" })
 
@@ -126,34 +123,53 @@ test("offers nothing for a selection that leaves the guide", async ({ page }) =>
 	await expect(button(page)).toHaveCount(0)
 })
 
-test("sends feedback on an image from the keyboard, beside the button that opens it", async ({
-	page,
-}) => {
-	const image = page.getByRole("button", { name: "Crane Button" }).first()
-	await image.focus()
-	await page.keyboard.press("Tab")
-	await expect(imageButton(page)).toBeFocused()
-	await expect(imageButton(page)).toHaveCSS("opacity", "1")
-	await page.keyboard.press("Enter")
-	await expect(about(page, "image")).toContainText("Crane Button")
+const inViewer = (viewer: Locator) =>
+	viewer.getByRole("button", { name: "Give feedback on this image" })
 
+test("adds an opened image to the form, over its viewer", async ({ page }) => {
+	// The form was in the page before the viewer, and still goes on top of it.
+	await passage(page).click({ clickCount: 3 })
+	await button(page).click()
+	await expect(dialog(page).getByLabel("Message")).toBeFocused()
+	await page.keyboard.press("Escape")
+	await expect(dialog(page)).toBeHidden()
+
+	await page.getByRole("button", { name: "Crane Button" }).first().click()
+	const viewer = page.getByRole("dialog", { name: "Crane Button" })
+	const close = viewer.getByRole("button", { name: "Close" })
+	await expect(inViewer(viewer)).toBeVisible()
+	const left = await inViewer(viewer).boundingBox()
+	const right = await close.boundingBox()
+	expect((left?.x ?? Infinity) + (left?.width ?? 0)).toBeLessThan(right?.x ?? 0)
+
+	await inViewer(viewer).click()
+	await expect(about(page, "image")).toContainText("Crane Button")
 	expect(await submit(page)).toMatchObject({
 		about: { caption: "Crane Button", headingId: "chain-links" },
 	})
-	await expect(imageButton(page)).toBeFocused()
-
-	await image.click()
-	await expect(page.getByRole("dialog", { name: "Crane Button" })).toBeVisible()
+	await expect(inViewer(viewer)).toBeFocused()
+	await close.click()
+	await expect(page.getByRole("dialog")).toHaveCount(0)
 })
 
-test("sends feedback on the slide a carousel shows", async ({ page }) => {
+test("closes only the form with Escape, and then the viewer", async ({ page }) => {
+	await page.getByRole("button", { name: "Crane Button" }).first().click()
+	const viewer = page.getByRole("dialog", { name: "Crane Button" })
+	await inViewer(viewer).click()
+	await expect(dialog(page).getByLabel("Message")).toBeFocused()
+	await page.keyboard.press("Escape")
+	await expect(dialog(page)).toBeHidden()
+	await expect(viewer).toBeVisible()
+	await page.keyboard.press("Escape")
+	await expect(viewer).toBeHidden()
+})
+
+test("adds the slide a carousel's viewer shows", async ({ page }) => {
 	const carousel = page.locator('[data-slot="carousel"]').first()
-	const slide = carousel.getByRole("button", { name: "Give feedback on this image" })
 	await carousel.getByRole("button", { name: "Next slide" }).click()
-	await expect(slide).toHaveCount(1)
-	await carousel.getByRole("button", { name: "Dry Dock - behind the boat" }).hover()
-	await slide.click()
-	await expect(page.getByRole("dialog", { name: "Image carousel" })).toBeHidden()
+	await carousel.getByRole("button", { name: "Dry Dock - behind the boat" }).click()
+	const viewer = page.getByRole("dialog", { name: "Image carousel" })
+	await inViewer(viewer).click()
 
 	expect(await submit(page)).toMatchObject({
 		about: { caption: expect.stringContaining("Dry Dock - behind the boat") },
@@ -177,16 +193,60 @@ test.describe("on a touch screen", () => {
 		await expect(about(page, "passage")).toContainText(text)
 		expect(await submit(page)).toMatchObject({ about: { text: expect.stringContaining(text) } })
 	})
+})
 
-	test("sends feedback on an image", async ({ page }) => {
-		// Beside the caption, as the picture is a screenshot whose corners matter.
-		const picture = page.getByRole("button", { name: "Crane Button" }).locator("img").first()
+test.describe("on a phone", () => {
+	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+	test.skip(({ browserName }) => browserName !== "chromium", "The others report a mouse")
+
+	const add = (page: Page) => page.getByRole("button", { name: "Add to Feedback Form" })
+
+	/** The middle of a picture, or a point as far off it as `dy`. */
+	const tap = async (page: Page, name: string, { dx = 0, dy = 0 } = {}) => {
+		const picture = page.getByRole("img", { name }).first()
 		await picture.scrollIntoViewIfNeeded()
-		const above = await picture.boundingBox()
-		const below = await imageButton(page).boundingBox()
-		expect(below?.y).toBeGreaterThanOrEqual((above?.y ?? Infinity) + (above?.height ?? 0) - 1)
+		const box = await picture.boundingBox()
 
-		await imageButton(page).tap()
-		expect(await submit(page)).toMatchObject({ about: { caption: "Crane Button" } })
+		if (box === null) throw new Error("The picture isn't on the page")
+		await page.touchscreen.tap(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy)
+
+		return box
+	}
+
+	test("asks over a tapped image, and adds it to the form", async ({ page }) => {
+		const box = await tap(page, "Crane Button")
+		const shown = await add(page).boundingBox()
+		expect((shown?.x ?? 0) + (shown?.width ?? 0) / 2).toBeCloseTo(box.x + box.width / 2, 0)
+		expect((shown?.y ?? 0) + (shown?.height ?? 0) / 2).toBeCloseTo(box.y + box.height / 2, 0)
+
+		await add(page).tap()
+		await expect(about(page, "image")).toContainText("Crane Button")
+		await expect(page.getByRole("dialog")).toHaveCount(1)
+		expect(await submit(page)).toMatchObject({
+			about: { caption: "Crane Button", headingId: "chain-links" },
+		})
+		await expect(add(page)).toHaveCount(0)
+	})
+
+	test("stops asking on a tap anywhere else, on the image or off it", async ({ page }) => {
+		for (const dy of [70, 130]) {
+			await tap(page, "Crane Button")
+			await expect(add(page)).toBeVisible()
+			await tap(page, "Crane Button", { dy })
+			await expect(add(page)).toHaveCount(0)
+		}
+	})
+
+	test("asks over one image at a time, slides included", async ({ page }) => {
+		await tap(page, "Crane Button")
+		await tap(page, "Chain Links")
+		await expect(add(page)).toHaveCount(1)
+
+		const carousel = page.locator('[data-slot="carousel"]').first()
+		await tap(page, "Core Foundry - in the corner next to the VS-Recon wall buy", { dy: 40 })
+		await expect(add(page)).toHaveCount(1)
+		await expect(carousel.getByRole("button", { name: "Add to Feedback Form" })).toBeVisible()
+		await carousel.getByRole("button", { name: "Next slide" }).tap()
+		await expect(add(page)).toHaveCount(0)
 	})
 })

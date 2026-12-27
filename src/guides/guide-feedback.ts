@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { Effect, Schema } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { MessageCircleHeart } from "lucide"
@@ -10,6 +10,7 @@ import { DialogTrigger } from "@/components/ui/dialog-trigger"
 import { feedbackDialog } from "@/forms/lazy-forms"
 import { FeedbackSubject } from "@/forms/schemas"
 import { headingBefore, SelectedPassage, WatchSelection } from "@/guides/selected-passage"
+import { viewerAction } from "@/guides/viewer-action"
 import { GuideIslands } from "@/guides/vocabulary"
 
 const DIALOG = "guide-feedback"
@@ -148,44 +149,65 @@ export const GuideFeedback = Html.component({
 
 const ImageMessage = UiSchema.TaggedEnum({
 	Approached: {},
-	Pressed: { triggerId: Schema.String },
+	TappedImage: {},
+	TappedElsewhere: {},
+	PressedButton: { triggerId: Schema.String },
 	Located: { triggerId: Schema.String, headingId: Schema.NullOr(Schema.String) },
 })
 
-/** Finds the heading over a button, which its guide's Markdown doesn't tell it. */
+/** Finds the heading over an image, which its guide's Markdown doesn't tell it. */
 const LocateImage = Command.make(
 	"LocateImage",
-	{ args: { triggerId: Schema.String } },
-	({ triggerId }) =>
+	{ args: { imageId: Schema.String, triggerId: Schema.String } },
+	({ imageId, triggerId }) =>
 		Effect.sync(() => {
-			const button = document.getElementById(triggerId)
-			const body = button?.closest(`#${BODY}`) ?? null
+			const image = document.getElementById(imageId)
+			const body = image?.closest(`#${BODY}`) ?? null
 
 			return ImageMessage.Located({
 				triggerId,
-				headingId: button === null || body === null ? null : headingBefore(body, button),
+				headingId: image === null || body === null ? null : headingBefore(body, image),
 			})
 		}),
 )
 
-/** Keeps an image's centered caption clear of its feedback button, on the figure around them. */
-export const captionBesideFeedback = cn(
-	"pointer-coarse:[&>figcaption]:px-10 pointer-fine:[&>figcaption]:px-28",
+/** Reports a tap outside the parent of its element. A touch that scrolls the page isn't one, as it is canceled. */
+const WatchTapsElsewhere = Mount.makeStream("WatchTapsElsewhere", {}, (element: HTMLElement) =>
+	Stream.fromEventListener<PointerEvent>(element.ownerDocument, "pointerup").pipe(
+		Stream.filter(
+			({ target }) => !(target instanceof Node && element.parentElement?.contains(target) === true),
+		),
+	),
 )
 
-/** The button beside the caption of a guide's image, clear of the picture itself. */
-export const ImageFeedbackButton = Html.component({
-	name: "ImageFeedbackButton",
-	props: Schema.Struct({ image: GuideIslands.Image }),
-	model: Schema.Null,
+/**
+ * Adds an image to the feedback form. In a viewer it is a button. On a touch screen, which has no
+ * viewer, a tap on the image in the guide blurs it and shows the button over it, until a tap anywhere
+ * else.
+ */
+export const ImageFeedback = Html.component({
+	name: "ImageFeedback",
+	props: Schema.Struct({
+		image: GuideIslands.Image,
+		/** The `id` of the image's button in the guide. */
+		imageId: Schema.String,
+		place: Schema.Literals(["guide", "viewer"]),
+	}),
+	model: Schema.Struct({ isAsking: Schema.Boolean }),
 	message: ImageMessage,
 	reads: { request: { provider: FeedbackRequest, optional: true } },
 	restore: false,
 }).make({
-	init: () => null,
+	init: () => ({ isAsking: false }),
 	update: {
 		Approached: $ => $.run(feedbackDialog.Preload.make().pipe(Command.asNoop)),
-		Pressed: ($, { triggerId }) => $.run(LocateImage.make({ triggerId })),
+		TappedImage: $ =>
+			$.set({ isAsking: !$.model.isAsking }).run(
+				feedbackDialog.Preload.make().pipe(Command.asNoop),
+			),
+		TappedElsewhere: $ => $.set({ isAsking: false }),
+		PressedButton: ($, { triggerId }) =>
+			$.set({ isAsking: false }).run(LocateImage.make({ imageId: $.props.imageId, triggerId })),
 		Located: ($, { triggerId, headingId }) => {
 			const { src, caption, alt } = $.props.image
 
@@ -198,38 +220,56 @@ export const ImageFeedbackButton = Html.component({
 			)
 		},
 	},
-	view: h => {
+	view: (h, { isAsking }) => {
 		const { request } = h.reads
 		const id = h.id("button")
 
-		return h.div.class(cn("pointer-events-none absolute inset-x-0 top-0 z-30")).children(
-			// As tall as the picture, whatever the height of the caption under it.
-			h.div.class(cn("aspect-video w-full")),
-			request !== undefined &&
-				DialogTrigger(
-					Button(h, {
-						variant: "ghost",
-						size: "sm",
-						class: cn(
-							"pointer-events-auto absolute top-full right-0 text-muted-foreground transition-[opacity,transform,color,background-color]",
-							// A guide has dozens of images. A mouse finds the button on the one it is over, and a
-							// finger, which can't look for it, gets a quiet icon that is large enough to tap.
-							"pointer-coarse:size-10 pointer-fine:mt-1.5 pointer-fine:opacity-0 pointer-fine:group-hover/image:opacity-100 pointer-fine:focus-visible:opacity-100 pointer-fine:data-popup-open:opacity-100 pointer-coarse:[&_svg]:size-4.5",
-						),
+		if (request === undefined) return h.div.attr("hidden", "")
+
+		const onPress = ImageMessage.PressedButton({ triggerId: id })
+
+		if (h.props.place === "viewer")
+			return DialogTrigger(
+				Button(h, { variant: "outline", class: viewerAction })
+					.id(id)
+					.attr("aria-label", "Give feedback on this image")
+					.on("pointerenter", ImageMessage.Approached())
+					.on("focus", ImageMessage.Approached()),
+				{ open: request.isOpen && request.triggerId === id, popupId: DIALOG, onPress },
+			).children(Icon(h, MessageCircleHeart), "Feedback")
+
+		return h.div
+			.class(cn("absolute inset-x-0 top-0 z-30 aspect-video pointer-fine:hidden"))
+			.children(
+				// Outlives the button over it, so the form gives the focus back to it.
+				h.button
+					.id(id)
+					.class(cn("absolute inset-0 size-full touch-manipulation rounded-lg"))
+					.attrs({
+						type: "button",
+						"aria-label": "Give feedback on this image",
+						"aria-expanded": isAsking ? "true" : "false",
+						"data-dialog-trigger": DIALOG,
 					})
-						.id(id)
-						.attr("aria-label", "Give feedback on this image")
-						.on("pointerenter", ImageMessage.Approached())
-						.on("focus", ImageMessage.Approached()),
-					{
-						open: request.isOpen && request.triggerId === id,
-						popupId: DIALOG,
-						onPress: ImageMessage.Pressed({ triggerId: id }),
-					},
-				).children(
-					Icon(h, MessageCircleHeart),
-					h.span.class(cn("pointer-coarse:hidden")).children("Feedback"),
-				),
-		)
+					.on("click", ImageMessage.TappedImage()),
+				isAsking &&
+					h.div
+						.class(
+							cn(
+								"pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-black/40 backdrop-blur-md transition-opacity duration-200 ease-out starting:opacity-0",
+							),
+						)
+						.onMount(WatchTapsElsewhere().pipe(Mount.map(() => ImageMessage.TappedElsewhere())))
+						.children(
+							Button(h, {
+								size: "lg",
+								class: cn(
+									"pointer-events-auto h-11 px-4 shadow-lg starting:scale-95 motion-reduce:starting:scale-100",
+								),
+							})
+								.on("click", onPress)
+								.children(Icon(h, MessageCircleHeart), "Add to Feedback Form"),
+						),
+			)
 	},
 })

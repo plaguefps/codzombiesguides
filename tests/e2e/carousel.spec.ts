@@ -124,7 +124,7 @@ test("browses expanded slides and returns to the selected slide", async ({ page 
 	await expect(carousel.getByRole("button", { name: captions[2] })).toBeFocused()
 })
 
-test("reopens on the last expanded slide, jumps to another and closes from its image", async ({
+test("reopens on the last expanded slide, jumps to another and closes from its button", async ({
 	page,
 }) => {
 	const carousel = page.locator('[data-slot="carousel"]').first()
@@ -157,19 +157,16 @@ test("reopens on the last expanded slide, jumps to another and closes from its i
 	await expect(dialog.getByRole("img", { name: captions[0], exact: true })).toBeInViewport({
 		ratio: 0.999,
 	})
-	await dialog.getByRole("img", { name: captions[0], exact: true }).click()
+	await dialog.getByRole("button", { name: "Close" }).click()
 	await expect(dialog).not.toBeVisible()
 })
 
-test("closes from the caption and backdrop while navigation keeps it open", async ({ page }) => {
+test("closes from the backdrop while the image and navigation keep it open", async ({ page }) => {
 	const carousel = page.locator('[data-slot="carousel"]').first()
 	await carousel.getByRole("button", { name: captions[0] }).click()
 	const dialog = page.getByRole("dialog", { name: "Image carousel" })
 	await expect(dialog).toBeVisible()
-	await dialog.locator("figcaption").filter({ hasText: captions[0] }).click()
-	await expect(dialog).not.toBeVisible()
-
-	await carousel.getByRole("button", { name: captions[0] }).click()
+	await dialog.getByRole("img", { name: captions[0], exact: true }).click()
 	await expect(dialog.getByRole("button", { name: "Next slide" })).toBeEnabled()
 	await dialog.getByRole("button", { name: "Next slide" }).click()
 	await expect(dialog.getByRole("button", { name: "Slide 2 of 4" })).toHaveAttribute(
@@ -185,33 +182,24 @@ test("keeps standalone images independent of carousel expansion", async ({ page 
 	const dialog = page.getByRole("dialog", { name: "Crane Button" })
 	await expect(dialog).toBeVisible()
 	await expect(dialog.getByRole("button", { name: "Next slide" })).toHaveCount(0)
-	await dialog.locator("img").click()
+	await dialog.getByRole("button", { name: "Close" }).click()
 	await expect(dialog).not.toBeVisible()
 })
 
 test.describe("touch navigation", () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
-	test("swipes between expanded images on a phone", async ({
-		page,
-		context,
-		browserName,
-	}, testInfo) => {
+	test("swipes between images on a phone", async ({ page, context, browserName }, testInfo) => {
 		test.skip(browserName !== "chromium", "Multi-touch needs the Chrome DevTools Protocol")
 		const carousel = page.locator('[data-slot="carousel"]').first()
 		await expect(carousel.getByRole("button", { name: "Next slide" })).toBeEnabled()
-		await carousel.getByRole("button", { name: captions[0] }).tap()
-		const dialog = page.getByRole("dialog", { name: "Image carousel" })
-		await expect(dialog.getByRole("button", { name: "Slide 1 of 4" })).toHaveAttribute(
-			"aria-current",
-			"true",
-		)
-		await expect(dialog.getByRole("button", { name: "Previous slide" })).toBeDisabled()
+		const picture = carousel.getByRole("img", { name: captions[0], exact: true })
+		await picture.scrollIntoViewIfNeeded()
 
-		const viewport = await dialog.boundingBox()
+		const viewport = await picture.boundingBox()
 
 		if (!(Predicate.isNotNullish(viewport) && Predicate.isTruthy(viewport)))
-			throw new Error("Expanded carousel has no visible viewport")
+			throw new Error("The carousel has no visible picture")
 
 		const session = await context.newCDPSession(page)
 		const startX = viewport.x + viewport.width * 0.8
@@ -232,20 +220,15 @@ test.describe("touch navigation", () => {
 		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
 		await session.detach()
 
-		await expect(dialog.getByRole("button", { name: "Slide 2 of 4" })).toHaveAttribute(
-			"aria-current",
-			"true",
-		)
-		await expect(dialog.getByRole("img", { name: captions[1], exact: true })).toBeInViewport({
-			ratio: 0.999,
-		})
-		await page.screenshot({ path: testInfo.outputPath("expanded-carousel-mobile.png") })
-		await dialog.getByRole("img", { name: captions[1], exact: true }).tap()
-		await expect(dialog).toHaveCount(0)
 		await expect(carousel.getByRole("button", { name: "Slide 2 of 4" })).toHaveAttribute(
 			"aria-current",
 			"true",
 		)
+		await expect(carousel.getByRole("img", { name: captions[1], exact: true })).toBeInViewport({
+			ratio: 0.999,
+		})
+		await page.screenshot({ path: testInfo.outputPath("carousel-mobile.png") })
+		await expect(page.getByRole("dialog")).toHaveCount(0)
 	})
 })
 

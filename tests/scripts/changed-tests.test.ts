@@ -57,6 +57,7 @@ describe("the tests a change needs", () => {
 			e2e: [
 				"tests/e2e/carousel.spec.ts",
 				"tests/e2e/guide-feedback.spec.ts",
+				"tests/e2e/image-zoom.spec.ts",
 				"tests/e2e/open-graph.spec.ts",
 				"tests/e2e/routing-errors.spec.ts",
 			],
