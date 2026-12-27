@@ -10,7 +10,7 @@ import { FeaturedImage } from "@/components/featured-image"
 import { Icon } from "@/components/icons/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
-import { ImageFeedbackButton } from "@/guides/guide-feedback"
+import { captionBesideFeedback, ImageFeedbackButton } from "@/guides/guide-feedback"
 import { Slides } from "@/guides/slides"
 import { GuideIslands } from "@/guides/vocabulary"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
@@ -184,6 +184,7 @@ export const Carousel = Html.component({
 									caption,
 									alt: alt ?? caption ?? "",
 									sizes: "(max-width: 828px) 100vw, 1200px",
+									figureClass: captionBesideFeedback,
 									class: cn("cursor-zoom-in rounded-lg"),
 								}),
 							),

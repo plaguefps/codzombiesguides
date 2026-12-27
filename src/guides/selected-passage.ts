@@ -31,11 +31,8 @@ const HALF_BUTTON = 72
 /** Its height on a touch screen, and the edge it keeps from the bottom. */
 const BUTTON_HEIGHT = 56
 
-/** The room under the selection: past the handles of a touch screen, which hang from its last line. */
-const GAP = { fine: 8, coarse: 32 }
-
-/** The menu a phone draws over the selection. */
-const NATIVE_MENU = 64
+/** The room under the selection. On a touch screen its handle hangs there, about 10 pixels tall. */
+const GAP = { fine: 6, coarse: 14 }
 
 /** The `id` of the last heading of the guide that starts before a node. */
 export const headingBefore = (body: Element, node: Node): string | null =>
@@ -101,9 +98,7 @@ const readPassage = (anchor: Element, body: Element) => {
 	const { top } = range.getBoundingClientRect()
 	const origin = anchor.getBoundingClientRect()
 	const isCoarse = window.matchMedia("(pointer: coarse)").matches
-	// A phone's own menu goes over the selection, or under it when there is no room above.
-	const menu = isCoarse && top < NATIVE_MENU ? NATIVE_MENU : 0
-	const under = lastLine.bottom + GAP[isCoarse ? "coarse" : "fine"] + menu
+	const under = lastLine.bottom + GAP[isCoarse ? "coarse" : "fine"]
 	const lowest = innerHeight - BUTTON_HEIGHT
 
 	const center = Num.clamp(lastLine.right, {

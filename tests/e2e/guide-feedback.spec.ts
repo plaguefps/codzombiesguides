@@ -165,12 +165,27 @@ test.describe("on a touch screen", () => {
 
 	test("sends feedback on the selected text", async ({ page }) => {
 		await passage(page).evaluate(element => getSelection()?.selectAllChildren(element))
+
+		const selected = await passage(page).evaluate(
+			() => getSelection()?.getRangeAt(0).getBoundingClientRect().bottom,
+		)
+
+		const shown = await button(page).boundingBox()
+		expect((shown?.y ?? Infinity) - (selected ?? 0)).toBeLessThan(20)
+
 		await button(page).tap()
 		await expect(about(page, "passage")).toContainText(text)
 		expect(await submit(page)).toMatchObject({ about: { text: expect.stringContaining(text) } })
 	})
 
 	test("sends feedback on an image", async ({ page }) => {
+		// Beside the caption, as the picture is a screenshot whose corners matter.
+		const picture = page.getByRole("button", { name: "Crane Button" }).locator("img").first()
+		await picture.scrollIntoViewIfNeeded()
+		const above = await picture.boundingBox()
+		const below = await imageButton(page).boundingBox()
+		expect(below?.y).toBeGreaterThanOrEqual((above?.y ?? Infinity) + (above?.height ?? 0) - 1)
+
 		await imageButton(page).tap()
 		expect(await submit(page)).toMatchObject({ about: { caption: "Crane Button" } })
 	})

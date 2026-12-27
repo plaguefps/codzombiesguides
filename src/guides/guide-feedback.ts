@@ -168,7 +168,12 @@ const LocateImage = Command.make(
 		}),
 )
 
-/** The button in the corner of a guide's image, for feedback on that image. */
+/** Keeps an image's centered caption clear of its feedback button, on the figure around them. */
+export const captionBesideFeedback = cn(
+	"pointer-coarse:[&>figcaption]:px-10 pointer-fine:[&>figcaption]:px-28",
+)
+
+/** The button beside the caption of a guide's image, clear of the picture itself. */
 export const ImageFeedbackButton = Html.component({
 	name: "ImageFeedbackButton",
 	props: Schema.Struct({ image: GuideIslands.Image }),
@@ -197,17 +202,19 @@ export const ImageFeedbackButton = Html.component({
 		const { request } = h.reads
 		const id = h.id("button")
 
-		return h.div.class(cn("absolute top-2 right-2 z-30")).children(
+		return h.div.class(cn("pointer-events-none absolute inset-x-0 top-0 z-30")).children(
+			// As tall as the picture, whatever the height of the caption under it.
+			h.div.class(cn("aspect-video w-full")),
 			request !== undefined &&
 				DialogTrigger(
 					Button(h, {
-						variant: "outline",
+						variant: "ghost",
 						size: "sm",
 						class: cn(
-							"border-input/30 bg-black/65 text-white backdrop-blur-md transition-opacity duration-150 hover:bg-black/80 hover:text-white",
+							"pointer-events-auto absolute top-full right-0 text-muted-foreground transition-[opacity,transform,color,background-color]",
 							// A guide has dozens of images. A mouse finds the button on the one it is over, and a
-							// finger, which can't look for it, gets a larger one without its text.
-							"pointer-coarse:size-10 pointer-fine:opacity-0 pointer-fine:group-hover/image:opacity-100 pointer-fine:focus-visible:opacity-100 pointer-fine:data-popup-open:opacity-100",
+							// finger, which can't look for it, gets a quiet icon that is large enough to tap.
+							"pointer-coarse:size-10 pointer-fine:mt-1.5 pointer-fine:opacity-0 pointer-fine:group-hover/image:opacity-100 pointer-fine:focus-visible:opacity-100 pointer-fine:data-popup-open:opacity-100 pointer-coarse:[&_svg]:size-4.5",
 						),
 					})
 						.id(id)
