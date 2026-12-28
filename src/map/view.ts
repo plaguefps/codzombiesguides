@@ -1,4 +1,4 @@
-import { Number as Num, Schema } from "effect"
+import { Array as Arr, Number as Num, Order, Schema } from "effect"
 
 export const MapView = Schema.Struct({
 	centerX: Schema.Finite,
@@ -22,6 +22,22 @@ export const Box = Schema.Struct({
 })
 
 export type Box = typeof Box.Type
+
+/** The box around points that go from 0 at the image's top left to 1 at its bottom right. */
+export const boundsOf = (
+	points: Arr.NonEmptyReadonlyArray<{ readonly x: number; readonly y: number }>,
+	image: ImageSize,
+): Box => {
+	const xs = Arr.map(points, ({ x }) => x * image.width)
+	const ys = Arr.map(points, ({ y }) => y * image.height)
+
+	return {
+		minX: Arr.min(xs, Order.Number),
+		minY: Arr.min(ys, Order.Number),
+		maxX: Arr.max(xs, Order.Number),
+		maxY: Arr.max(ys, Order.Number),
+	}
+}
 
 export interface OffsetFromCenter {
 	readonly dx: number

@@ -367,7 +367,7 @@ export const MapScreen = Html.component({
 					"aria-roledescription": "map",
 					"aria-label": pageName,
 					"aria-describedby": HELP_ID,
-					style: `${viewStyle(view, size, size.maxLevel)};--marker-opacity:${settings.opacity};--group-size:${settings.iconSize}px`,
+					style: `${viewStyle(view, size, size.maxLevel)};--marker-opacity:${settings.opacity}`,
 				})
 				.onMount(
 					DriveMap({
@@ -381,9 +381,10 @@ export const MapScreen = Html.component({
 				)
 				.children(
 					Stage(h, layer),
-					h.div
-						.attr("data-slot", "map-markers")
-						.children(...MapMarkers(h, { layer, size, places, zoom, atMax, openPlace, settings })),
+					h.div.attr("data-slot", "map-markers").children(
+						// None until the map has measured the screen, which the server can't.
+						...(zoom === null ? [] : MapMarkers(h, { layer, size, places, openPlace, settings })),
+					),
 				)
 
 			return h.div

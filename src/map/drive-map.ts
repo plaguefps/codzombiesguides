@@ -77,7 +77,7 @@ export const DriveMap = Mount.makeStream(
 			openPlace: Schema.NullOr(Schema.String),
 			/** The last search result picked, which the map moves to when it changes. */
 			reveal: Schema.NullOr(Reveal),
-			/** Whether the controls, keys, clusters and wheel animate to their view. */
+			/** Whether the controls, keys, area names and wheel animate to their view. */
 			animateZoom: Schema.Boolean,
 			/** Whether the map glides to a marker that opens or takes focus. */
 			animateFlyTo: Schema.Boolean,
@@ -111,8 +111,6 @@ export const DriveMap = Mount.makeStream(
 				let wheel: { readonly zoom: number; readonly anchor: OffsetFromCenter } | null = null
 				let openPlace = initial.openPlace
 				let animate = { zoom: initial.animateZoom, flyTo: initial.animateFlyTo }
-				// The marker to focus once an expanded cluster has split, or null.
-				let focusAfterSplit: string | null = null
 				// True from the first step of a zoom until the map rests.
 				let zooming = false
 				// The scale the stage is laid out at.
@@ -149,9 +147,6 @@ export const DriveMap = Mount.makeStream(
 						const x = Number(marker.style.getPropertyValue("--x")) * frame.width * scale
 						const y = Number(marker.style.getPropertyValue("--y")) * frame.height * scale
 						marker.style.transform = `translate(${x}px, ${y}px) scale(${kind === "marker" ? markerScale : 1}) translate(-50%, -50%)`
-
-						// A group's number keeps its size, so its circle resizes around it.
-						if (kind === "group") marker.style.setProperty("--marker-scale", markerScale)
 					}
 				}
 
@@ -164,7 +159,6 @@ export const DriveMap = Mount.makeStream(
 						":scope > [data-slot=map-marker]",
 					)) {
 						marker.style.removeProperty("transform")
-						marker.style.removeProperty("--marker-scale")
 					}
 				}
 
@@ -526,18 +520,6 @@ export const DriveMap = Mount.makeStream(
 					animateTo(lifted({ centerX: at.x, centerY: at.y, zoom }), "flyTo")
 				}
 
-				// A cluster zooms to the box around its markers, then hands focus to the first one.
-				const expand = (cluster: Element) => {
-					const box = parseBoxAttribute(cluster.getAttribute("data-map-box") ?? "")
-
-					focusAfterSplit =
-						cluster.contains(node.ownerDocument.activeElement) ||
-						cluster === node.ownerDocument.activeElement
-							? cluster.getAttribute("data-map-focus")
-							: null
-					animateTo(fitBox(box, viewport, frame), "zoom")
-				}
-
 				// The zoom and pan controls sit beside the map, outside this node.
 				const onControl = (event: MouseEvent) => {
 					const control =
@@ -547,33 +529,21 @@ export const DriveMap = Mount.makeStream(
 
 					if (control === null || control.getAttribute("aria-disabled") === "true") return
 
-					if (name === "fit") return expand(control)
+					// An area's name zooms to the box around its markers.
+					if (name === "fit") {
+						const box = parseBoxAttribute(control.getAttribute("data-map-box") ?? "")
+
+						return animateTo(fitBox(box, viewport, frame), "zoom")
+					}
+
 					const action = MAP_ACTIONS.get(name)
 
 					if (action !== undefined) animateTo(action(goal ?? view, frame), "zoom")
 				}
 
-				// The page renders the split cluster after the map settles, which removes the focused
-				// button. Its first marker, or the smaller cluster that holds it, takes the focus.
-				const splits = new MutationObserver(() => {
-					if (focusAfterSplit === null) return
-
-					const active = node.ownerDocument.activeElement
-
-					if (active !== null && active !== node.ownerDocument.body && active.isConnected) return
-
-					const next =
-						node.ownerDocument.getElementById(focusAfterSplit) ??
-						node.ownerDocument.getElementById(`cluster-${focusAfterSplit}`)
-
-					focusAfterSplit = null
-					next?.focus({ preventScroll: true })
-				})
-
 				// Aborted when the mount's scope closes, which removes every listener.
 				const signal = yield* Effect.abortSignal
 				resizes.observe(node)
-				splits.observe(markers, { childList: true })
 				node.addEventListener("pointerdown", onPointerDown, { signal })
 				node.addEventListener("pointermove", onPointerMove, { signal })
 				// A release can land outside the map, such as on a control.
@@ -612,7 +582,6 @@ export const DriveMap = Mount.makeStream(
 					Effect.sync(() => {
 						stop()
 						resizes.disconnect()
-						splits.disconnect()
 					}),
 				)
 

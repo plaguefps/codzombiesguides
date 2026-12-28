@@ -76,9 +76,8 @@
 }
 
 /*
- * A marker, an area's name or a group. Names sit under markers on purpose, so a marker covering
- * part of a name reads as layering, not a collision. Groups sit lowest: a name over one zooms to
- * its area, which holds the group.
+ * A marker or an area's name. Names sit under markers on purpose, so a marker covering part of a
+ * name reads as layering, not a collision.
  */
 [data-slot="map-marker"] {
 	/* The share of its size it shows at. A transform, so a zoom lays nothing out again. */
@@ -99,9 +98,6 @@
 }
 [data-slot="map-marker"][data-kind="marker"] {
 	--shrink: var(--marker-scale, 1);
-}
-[data-slot="map-marker"][data-kind="group"] {
-	z-index: 1;
 }
 [data-slot="map-marker"][data-kind="area"] {
 	z-index: 2;
