@@ -10,6 +10,7 @@ import { DialogTrigger } from "effect/ui/kit"
 import { FeaturedImage, type FeaturedImageOptions } from "@/components/featured-image"
 import { Dialog } from "@/components/ui/dialog"
 import { guides } from "@/guides/guide-query"
+import { noTallerThan, sizeOf } from "@/guides/image-frame"
 import { inlineIslands } from "@/guides/inline-islands"
 import * as Lazy from "@/guides/lazy-islands"
 import { proseViews } from "@/guides/prose"
@@ -40,9 +41,10 @@ const documentOf = (encoded: Markdown.DocumentEncoded) => {
 	return decoded
 }
 
-const imageOptions = ({ src, width }: GuideImage) => ({
-	image: src,
-	variants: getGuideImageVariants(src, width),
+const imageOptions = (image: GuideImage) => ({
+	...sizeOf(image),
+	image: image.src,
+	variants: getGuideImageVariants(image.src, image.width),
 	sizes: "(max-width: 828px) 100vw, 1200px",
 })
 
@@ -109,11 +111,11 @@ export const GuideBody = Html.component({
 							}).children(
 								FeaturedImage(h, {
 									...imageOptions(image),
-									width: 776,
-									height: 436,
+									// Reaches only pictures close to square or upright, which would fill the screen.
+									style: noTallerThan(image, "45rem"),
 									caption: image.caption,
 									alt: image.alt ?? image.caption ?? "",
-									class: cn("cursor-default rounded-lg sm:cursor-zoom-in"),
+									class: cn("h-auto cursor-default rounded-lg sm:cursor-zoom-in"),
 								}),
 							),
 						)
@@ -177,7 +179,7 @@ export const GuideBody = Html.component({
 					title: label,
 					hideTitle: true,
 					hideClose: true,
-					class: cn("border-none bg-transparent p-0 sm:max-w-[calc(80%)]"),
+					class: cn("border-none bg-transparent p-0 ring-0 sm:max-w-[calc(80%)]"),
 					content:
 						opened !== null &&
 						h.button
@@ -186,11 +188,10 @@ export const GuideBody = Html.component({
 							.children(
 								FeaturedImage(h, {
 									...imageOptions(opened.image),
-									width: 1920,
-									height: 1080,
+									style: noTallerThan(opened.image, "(100dvh - 6rem)"),
 									alt: opened.image.alt ?? "",
 									sources: expandedSources(opened.image),
-									class: cn("cursor-zoom-out rounded-lg"),
+									class: cn("h-auto cursor-zoom-out rounded-lg"),
 								}),
 							),
 				}),

@@ -105,6 +105,16 @@ describe("generateImgAttrs", () => {
 		)
 	})
 
+	it("gives a guide image too small for a variant its own file alone", () => {
+		const src = "/content/map/small.webp"
+
+		expect(generateImgAttrs(src, "100vw", getGuideImageVariants(src, 640))).toEqual({
+			src,
+			srcSet: undefined,
+			sizes: "100vw",
+		})
+	})
+
 	it("looks up a guide image outside /content when it has no source width", () => {
 		const src = "/zombies/god-king.webp"
 

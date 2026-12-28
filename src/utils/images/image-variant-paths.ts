@@ -9,11 +9,11 @@ export type ImageVariantMetadata = {
 	readonly widths: readonly VariantWidth[]
 }
 
-/** Every `/content` image with a recorded source width has exactly this variant. */
+/** The one variant of each `/content` image wider than it. */
 export const CONTENT_VARIANT_WIDTH = 1200 satisfies VariantWidth
 
 export function contentImageVariants(sourceWidth: number): ImageVariantMetadata {
-	return { sourceWidth, widths: [CONTENT_VARIANT_WIDTH] }
+	return { sourceWidth, widths: sourceWidth > CONTENT_VARIANT_WIDTH ? [CONTENT_VARIANT_WIDTH] : [] }
 }
 
 const VARIANT_SUFFIX_RE = new RegExp(

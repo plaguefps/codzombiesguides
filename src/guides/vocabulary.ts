@@ -10,8 +10,9 @@ export const GuideIslands = {
 		src: Schema.TemplateLiteral(["/", Schema.String]),
 		caption: Schema.optionalKey(Schema.String),
 		alt: Schema.optionalKey(Schema.String),
-		/** The file's own width, which the build adds. Guides never write it. */
+		/** The file's own size, which the build adds. Guides never write it. */
 		width: Schema.optionalKey(Schema.FiniteFromString),
+		height: Schema.optionalKey(Schema.FiniteFromString),
 	}),
 	/** A `:::Carousel` block holds its `::Image` lines. */
 	Carousel: Schema.Struct({}),

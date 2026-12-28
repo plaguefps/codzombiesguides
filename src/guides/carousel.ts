@@ -10,6 +10,7 @@ import { FeaturedImage } from "@/components/featured-image"
 import { Icon } from "@/components/icons/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
+import { fitIn, frameOf, heldPlace, sizeOf } from "@/guides/image-frame"
 import { Slides } from "@/guides/slides"
 import { GuideIslands } from "@/guides/vocabulary"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
@@ -57,6 +58,7 @@ export const Carousel = Html.component({
 	view: (h, { index: current, isExpanded }) => {
 		const { id, slides } = h.props
 		const count = slides.length
+		const frame = frameOf(slides)
 		const popupId = `${id}-viewer`
 		const triggerId = (index: number) => `${id}-${index}`
 
@@ -166,8 +168,10 @@ export const Carousel = Html.component({
 					inViewer: false,
 					// The viewer moved it, behind the backdrop.
 					instant: isExpanded,
-					content: ({ src, caption, alt, width }, index) =>
-						h.div.class(cn("relative mt-8 w-full")).children(
+					content: (slide, index) => {
+						const { src, caption, alt, width } = slide
+
+						return h.div.class(cn("relative mt-8 w-full")).children(
 							DialogTrigger(h, {
 								element: h.button.id(triggerId(index)).class(cn("relative z-20 w-full")),
 								props: { open: isExpanded && index === current, popupId },
@@ -176,15 +180,16 @@ export const Carousel = Html.component({
 								FeaturedImage(h, {
 									image: src,
 									variants: getGuideImageVariants(src, width),
-									width: 776,
-									height: 436,
+									...sizeOf(slide),
+									style: fitIn(slide, frame),
 									caption,
 									alt: alt ?? caption ?? "",
 									sizes: "(max-width: 828px) 100vw, 1200px",
-									class: cn("cursor-zoom-in rounded-lg"),
+									class: cn("h-auto cursor-zoom-in rounded-lg"),
 								}),
 							),
-						),
+						)
+					},
 				}),
 				count > 1 && [
 					// Over the picture, whatever the height of the caption under it: the arrows in its middle and
@@ -195,7 +200,9 @@ export const Carousel = Html.component({
 							cn("pointer-events-none absolute inset-x-0 top-8 grid *:col-start-1 *:row-start-1"),
 						)
 						.children(
-							h.div.class(cn("aspect-video w-[calc(min(100%+1rem,90vw)-1rem)]")),
+							h.div
+								.class(cn("w-[calc(min(100%+1rem,90vw)-1rem)]"))
+								.attr("style", `aspect-ratio:${frame}`),
 							arrow("previous", "ml-2 justify-self-start md:ml-4"),
 							arrow(
 								"next",
@@ -229,12 +236,14 @@ export const Carousel = Html.component({
 									row({
 										inViewer: true,
 										instant: false,
-										content: ({ src, caption, alt, width }) =>
-											FeaturedImage(h, {
+										content: slide => {
+											const { src, caption, alt, width } = slide
+
+											return FeaturedImage(h, {
 												image: src,
 												variants: getGuideImageVariants(src, width),
-												width: 1920,
-												height: 1080,
+												...sizeOf(slide),
+												style: heldPlace(slide),
 												caption,
 												alt: alt ?? caption ?? "",
 												sizes: "(max-width: 1920px) 100vw, 1920px",
@@ -242,10 +251,9 @@ export const Carousel = Html.component({
 													pictureAndCaption,
 													"justify-items-center rounded-lg bg-background text-foreground shadow-lg [&>figcaption]:m-0 [&>figcaption]:w-full [&>figcaption]:px-4 [&>figcaption]:py-3 [&>figcaption]:text-center [&>figcaption]:text-base [&>figcaption]:leading-relaxed",
 												),
-												class: cn(
-													"aspect-auto h-auto max-h-[calc(100dvh-12rem)] rounded-lg object-contain",
-												),
-											}),
+												class: cn("h-auto max-h-[calc(100dvh-12rem)] rounded-lg object-contain"),
+											})
+										},
 									}),
 								),
 							count > 1 && [
