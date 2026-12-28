@@ -14,6 +14,8 @@ export interface TileSet {
 	readonly height: number
 	/** The deepest level. Level `n` is `2^n` times the size of level 0. */
 	readonly maxLevel: number
+	/** A blurry stand-in until the tiles arrive, as a `data:` address. In the page itself, it needs no request. */
+	readonly placeholder: string
 }
 
 /** The layer's tiles, as `scripts/generate-map-tiles.ts` cut them. */
@@ -110,7 +112,3 @@ const folder = (layer: string, version: string) => `/map-tiles/${layer}/${versio
 
 export const tileUrl = (layer: string, version: string, tile: Tile): string =>
 	`${folder(layer, version)}/${tileKey(tile)}.webp`
-
-/** The blurry stand-in a layer shows until its tiles arrive, under 1 KB. */
-export const placeholderUrl = (layer: string, version: string): string =>
-	`${folder(layer, version)}/placeholder.webp`

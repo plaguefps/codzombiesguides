@@ -264,7 +264,7 @@ export const MapSidebar = Html.component({
 				.children(
 					h.div.class(cn("flex flex-1 items-center gap-1")).children(
 						h.span
-							.class(cn("transition-[opacity,filter]", !shown && "opacity-40 grayscale"))
+							.class(cn("shrink-0 transition-[opacity,filter]", !shown && "opacity-40 grayscale"))
 							.children(filterIcon(filter)),
 						// Its `after` covers the row, so a press anywhere on it toggles the switch.
 						Label(h, {
