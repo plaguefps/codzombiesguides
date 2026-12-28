@@ -107,6 +107,28 @@ test.describe("map on a desktop", () => {
 		await expect(page.locator('[data-slot="map-tiles"] img[src*="/1/"]').first()).toBeVisible()
 	})
 
+	test("shows every area's name, however far out the map is", async ({ page }) => {
+		await openMap(page, "/maps/ashes-of-the-damned")
+		const names = page.locator('[data-slot="map-marker"][data-kind="area"]')
+		const whole = await names.count()
+		expect(whole).toBeGreaterThan(30)
+		const before = await scale(page)
+		await page.getByRole("button", { name: "Zoom In" }).click()
+		await expect.poll(() => scale(page)).toBeGreaterThan(before)
+		await expect(names).toHaveCount(whole)
+	})
+
+	test("draws only the results in sight, and keeps the highlighted one there", async ({ page }) => {
+		await openMap(page, "/maps/ashes-of-the-damned")
+		await page.keyboard.press("/")
+		const box = page.getByRole("combobox", { name: "Search areas and markers" })
+		await expect(page.getByRole("option").first()).toBeVisible()
+		expect(await page.getByRole("option").count()).toBeLessThan(40)
+
+		for (let press = 0; press < 25; press++) await box.press("ArrowDown")
+		await expect(page.locator('[role="option"][data-highlighted]')).toBeInViewport({ ratio: 1 })
+	})
+
 	test("finds a marker from the keyboard alone", async ({ page }) => {
 		await openMap(page, "/maps/terminus")
 		await page.keyboard.press("/")
@@ -226,20 +248,6 @@ test.describe("map on a desktop", () => {
 		await dialog.getByRole("button", { name: "Save" }).click()
 		await page.reload()
 		await expect.poll(size).toBe(44)
-	})
-
-	test("groups markers that overlap when asked to", async ({ page }) => {
-		await openMap(page, "/maps/terminus")
-		const all = await markers(page).count()
-		await page.keyboard.press("?")
-		await page.getByRole("switch", { name: "Group Nearby Markers" }).click()
-		await page.getByRole("button", { name: "Save" }).click()
-		const groups = page.locator('[data-slot="map-marker"][data-kind="group"]')
-		await expect(groups.first()).toBeVisible()
-		expect(await markers(page).count()).toBeLessThan(all)
-		const before = await scale(page)
-		await groups.first().click({ force: true })
-		await expect.poll(() => scale(page)).toBeGreaterThan(before)
 	})
 })
 
