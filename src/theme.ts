@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { THEME_COLOR_OVERRIDE_ID, THEME_COLORS } from "@/utils/constants"
 
@@ -24,13 +24,20 @@ const applyTheme = (theme: "light" | "dark") => {
 /**
  * Switches between light and dark, and remembers the choice. The `dark` class on `<html>` is the
  * only state: the script in `index.html` sets it before the first paint, and the classes read it.
+ *
+ * `fade` crossfades two pictures of the page. Safari leaves `backdrop-filter` out of them, so a page
+ * blurred behind the mobile menu would turn sharp until the fade ends.
  */
-export const ToggleTheme = Command.make("ToggleTheme", {}, () =>
-	Effect.sync(() => {
-		const theme = document.documentElement.classList.contains("dark") ? "light" : "dark"
-		localStorage.setItem("theme", theme)
+export const ToggleTheme = Command.make(
+	"ToggleTheme",
+	{ args: { fade: Schema.Boolean } },
+	({ fade }) =>
+		Effect.sync(() => {
+			const theme = document.documentElement.classList.contains("dark") ? "light" : "dark"
+			localStorage.setItem("theme", theme)
 
-		if ("startViewTransition" in document) document.startViewTransition(() => applyTheme(theme))
-		else applyTheme(theme)
-	}),
+			if (fade && "startViewTransition" in document)
+				document.startViewTransition(() => applyTheme(theme))
+			else applyTheme(theme)
+		}),
 )
