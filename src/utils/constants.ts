@@ -29,6 +29,9 @@ export const NEWSLETTER_FROM_ADDRESS = "COD Zombies Guides <support@codzombiesgu
 
 export const REDUCED_MOTION = "(prefers-reduced-motion: reduce)"
 
+/** A screen whose main pointer is a finger. */
+export const TOUCH = "(pointer: coarse)"
+
 export const DATE_OPTIONS: Intl.DateTimeFormatOptions = {
 	year: "numeric",
 	month: "long",
