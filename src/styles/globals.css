@@ -108,8 +108,18 @@ summary {
 
 /* Set for one frame while the theme switches, so every color changes at once instead of some easing over. */
 .theme-switching,
-.theme-switching * {
+.theme-switching :not(:autofill) {
 	transition: none !important;
+}
+
+/*
+ * Browsers force their own colors on a field they fill in: black text in Safari, and a tinted box. Only
+ * this property wins over the text's. `Input` holds the box clear with a transition that never ends,
+ * which the rule above must leave running, or the box shows the browser's tint.
+ */
+:autofill {
+	-webkit-text-fill-color: var(--foreground);
+	caret-color: var(--foreground);
 }
 
 @custom-variant dark (&:is(.dark *));
