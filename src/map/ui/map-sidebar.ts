@@ -255,8 +255,10 @@ export const MapSidebar = Html.component({
 				.key(filter.id)
 				.class(
 					cn(
-						"flex items-center gap-3 rounded-md px-2 py-2.5 transition-colors",
-						shown ? "bg-accent dark:bg-accent/25" : "bg-accent/40 dark:bg-accent/10",
+						"relative flex items-center gap-3 rounded-md px-2 py-2.5 transition-colors",
+						shown
+							? "bg-accent hover:bg-accent/80 dark:bg-accent/25 dark:hover:bg-accent/40"
+							: "bg-accent/40 hover:bg-accent/60 dark:bg-accent/10 dark:hover:bg-accent/25",
 					),
 				)
 				.children(
@@ -264,8 +266,12 @@ export const MapSidebar = Html.component({
 						h.span
 							.class(cn("transition-[opacity,filter]", !shown && "opacity-40 grayscale"))
 							.children(filterIcon(filter)),
+						// Its `after` covers the row, so a press anywhere on it toggles the switch.
 						Label(h, {
-							class: cn("leading-5 transition-colors", !shown && "text-muted-foreground"),
+							class: cn(
+								"cursor-pointer leading-5 transition-colors after:absolute after:inset-0",
+								!shown && "text-muted-foreground",
+							),
 						})
 							.attr("for", id)
 							.children(filter.title),

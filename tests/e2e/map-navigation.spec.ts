@@ -51,6 +51,31 @@ test.describe("map links", () => {
 		await page.goForward()
 		await expect(page.getByRole("switch", { name: "Door Buy", exact: true })).not.toBeChecked()
 	})
+
+	test("toggles a filter from anywhere on its row, once a press", async ({ page }) => {
+		await page.goto("/maps/terminus")
+		await expectInteractiveMapReady(page)
+		const filter = page.getByRole("switch", { name: "Door Buy", exact: true })
+		const row = page.getByRole("listitem").filter({ has: filter })
+		const { width, height } = (await row.boundingBox())!
+		const middle = height / 2
+
+		const spots = [
+			{ x: 24, y: middle },
+			{ x: width / 2, y: 3 },
+			{ x: width - 58, y: middle },
+			{ x: width - 24, y: middle },
+			{ x: width - 3, y: height - 3 },
+		]
+
+		let shown = true
+
+		for (const position of spots) {
+			await row.click({ position })
+			shown = !shown
+			await expect(filter).toBeChecked({ checked: shown })
+		}
+	})
 })
 
 test.describe("map before its script runs", () => {
