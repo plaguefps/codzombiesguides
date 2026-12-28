@@ -51,30 +51,6 @@ test.describe("forms", () => {
 		).toBeVisible()
 	})
 
-	test("tells the tab that asked once the emailed link is opened in another", async ({
-		page,
-		context,
-	}) => {
-		await page.goto("/")
-		await expectHydrated(page)
-		const form = page.locator("footer form")
-		await form.getByPlaceholder("you@example.com").fill("reader@example.com")
-		await form.getByRole("button", { name: "Subscribe" }).click()
-		await expect(page.getByText("We've received your request", { exact: true })).toBeVisible()
-
-		const emailed = await context.newPage()
-		await emailed.goto("/newsletter/subscribe/success")
-		await expect(emailed.getByText("You can close this tab")).toBeVisible()
-		await expect(page.getByText("Successfully Subscribed", { exact: true })).toBeVisible()
-	})
-
-	test("keeps a confirmation's tab when no other waits for it", async ({ page }) => {
-		await page.goto("/newsletter/subscribe/success")
-		await expectHydrated(page)
-		await expect(page.getByRole("heading", { name: "Successfully Subscribed" })).toBeVisible()
-		await expect(page.getByText("You can close this tab")).toHaveCount(0)
-	})
-
 	test("gives focus back to the button that opened a form", async ({ page }) => {
 		await page.goto("/")
 		await expectHydrated(page)

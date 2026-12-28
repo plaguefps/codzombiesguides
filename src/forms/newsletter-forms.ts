@@ -11,7 +11,6 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { FormResult } from "@/forms/api"
-import { AwaitConfirmation, confirmed } from "@/forms/confirmation"
 import { formToast } from "@/forms/form-toast"
 import { requiredEmail } from "@/forms/rules"
 import { FormSubmission, SendForm, sendFormLayer } from "@/forms/send-form"
@@ -36,7 +35,6 @@ export const EmailFormMessage = UiSchema.TaggedEnum({
 	LeftEmail: {},
 	SubmittedForm: {},
 	CompletedSend: { result: FormResult },
-	Confirmed: {},
 })
 
 const SubmitHandedOver = Command.make("SubmitHandedOver", {}, () =>
@@ -102,8 +100,8 @@ const emailForm = (
 							),
 					})
 				},
-				CompletedSend: ($, { result }) => {
-					const completed = $.evolve({
+				CompletedSend: ($, { result }) =>
+					$.evolve({
 						sending: false,
 						form: result.success || name === "Unsubscribe" ? emptyForm : $.model.form,
 					}).send(
@@ -115,24 +113,7 @@ const emailForm = (
 									? "Failed to subscribe to newsletter"
 									: "Failed to send confirmation email!",
 						}),
-					)
-
-					return result.success
-						? completed.run(
-								AwaitConfirmation.make({ action: name }).pipe(
-									Command.map(() => EmailFormMessage.Confirmed()),
-								),
-							)
-						: completed
-				},
-				Confirmed: $ => {
-					const { title, text } = confirmed[name]
-
-					return $.send(
-						ToastProvider,
-						formToast(name, { success: true, message: text }, { sent: title, failed: title }),
-					)
-				},
+					),
 			},
 			view: (h, { form, sending }) => {
 				const { email } = EmailValidation.validate(form).fields
