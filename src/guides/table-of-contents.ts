@@ -334,10 +334,10 @@ export const TableOfContents = Html.component({
 				Settled: () => undefined,
 			},
 			view: collapsible =>
-				h.div
-					.class(cn("sticky top-16 z-50 w-full bg-background/90 backdrop-blur-xs xl:hidden"))
-					.children(
-						collapsible.trigger(h.button.class(cn("w-full"))).children(
+				h.div.class(cn("sticky top-16 z-50 w-full xl:hidden")).children(
+					collapsible
+						.trigger(h.button.class(cn("w-full bg-background/90 backdrop-blur-xs")))
+						.children(
 							h.div.class(cn("relative flex w-full flex-col items-center p-3")).children(
 								h.div
 									.class(cn("flex w-full items-center gap-1 overflow-hidden"))
@@ -359,32 +359,40 @@ export const TableOfContents = Html.component({
 								}),
 							),
 						),
-						collapsible
-							.panel(h.div.class(cn("flex min-h-svh flex-col gap-4")))
-							?.onMount(HoldPage())
-							.children(
-								h.div
-									.id(PANEL)
-									.class(
-										cn(
-											"max-h-[90dvh] overflow-y-auto overscroll-contain border-t bg-background px-4 py-4",
-										),
-									)
-									.children(
-										h.nav
-											.class(cn("pb-12"))
-											.attr("aria-label", "Table of contents")
-											.children(
-												h.ul.class(cn("flex flex-col text-sm")).children(
-													// 44px rows: a comfortable thumb target in a list this long.
-													...entries("flex min-h-11 items-center py-2", () =>
-														h.a.on("click", Message.FollowedLink()),
-													),
+					collapsible
+						// Over the page and not in it. A link scrolls before the panel closes, so a panel that took up
+						// room would leave the reader that much too far down in browsers without scroll anchoring.
+						.panel(
+							h.div.class(
+								cn(
+									"absolute inset-x-0 top-full flex min-h-svh flex-col gap-4 bg-background/90 backdrop-blur-xs",
+								),
+							),
+						)
+						?.onMount(HoldPage())
+						.children(
+							h.div
+								.id(PANEL)
+								.class(
+									cn(
+										"max-h-[90dvh] overflow-y-auto overscroll-contain border-t bg-background px-4 py-4",
+									),
+								)
+								.children(
+									h.nav
+										.class(cn("pb-12"))
+										.attr("aria-label", "Table of contents")
+										.children(
+											h.ul.class(cn("flex flex-col text-sm")).children(
+												// 44px rows: a comfortable thumb target in a list this long.
+												...entries("flex min-h-11 items-center py-2", () =>
+													h.a.on("click", Message.FollowedLink()),
 												),
 											),
-									),
-							),
-					),
+										),
+								),
+						),
+				),
 		})
 
 		return h.div.class(cn("contents")).children(column, bar)
