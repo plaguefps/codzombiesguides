@@ -2,6 +2,7 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { AtomRegistry } from "effect/reactivity"
 import { Router } from "effect/ui"
 import { BrowserRouter, HtmlHydrate } from "effect/ui/html"
+import { loadAds } from "@/ads"
 import { App, loadPage } from "@/App"
 import { AppRoute } from "@/routes"
 import { watchForMissingCode } from "@/routing/missing-code"
@@ -34,6 +35,7 @@ Effect.gen(function* () {
 	yield* root.adopted
 	// Until now presses do nothing. The browser tests wait for this mark.
 	performance.mark("hydrated")
+	yield* loadAds
 
 	return yield* Effect.never
 }).pipe(
