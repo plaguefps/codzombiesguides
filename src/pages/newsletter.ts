@@ -6,8 +6,14 @@ import { Html } from "effect/ui/html"
 import { CircleAlert, CircleCheck } from "lucide"
 import { Icon } from "@/components/icons/icon"
 import { buttonClass } from "@/components/ui/button"
+import {
+	CloseTab,
+	ConfirmationMessage,
+	confirmed,
+	type NewsletterAction,
+	TellWaitingTab,
+} from "@/forms/confirmation"
 import { UnsubscribeForm } from "@/forms/newsletter-forms"
-import { staticPage } from "@/pages/static-page"
 import { AppRoute } from "@/routes"
 import { noIndex } from "@/seo"
 
@@ -41,27 +47,37 @@ const Notice = <M>(h: HtmlTypes.H<M>, { outcome, title, text, links = [HOME] }: 
 		),
 	)
 
-export const SubscribeSuccessPage = staticPage({
-	name: "SubscribeSuccessPage",
-	head: [Head.title("Successfully Subscribed"), noIndex()],
-	view: h =>
-		Notice(h, {
-			outcome: "success",
-			title: "Successfully Subscribed",
-			text: "You have been successfully subscribed to our newsletter.",
-		}),
-})
+const successPage = (action: NewsletterAction) =>
+	Html.component({
+		name: `${action}SuccessPage`,
+		/** Whether the tab that asked is still open, which leaves this one with nothing to do. */
+		model: Schema.Struct({ isSpare: Schema.Boolean }),
+		message: ConfirmationMessage,
+		restore: false,
+	}).make({
+		init: () => ({ isSpare: false }),
+		update: {
+			FoundWaitingTab: $ => $.evolve({ isSpare: true }).run(CloseTab.make()),
+		},
+		head: () => [Head.title(confirmed[action].title), noIndex()],
+		view: (h, { isSpare }) => {
+			const { title, text } = confirmed[action]
 
-export const UnsubscribeSuccessPage = staticPage({
-	name: "UnsubscribeSuccessPage",
-	head: [Head.title("Successfully Unsubscribed"), noIndex()],
-	view: h =>
-		Notice(h, {
-			outcome: "success",
-			title: "Successfully Unsubscribed",
-			text: "You have been successfully unsubscribed from our newsletter. We're sorry to see you go!",
-		}),
-})
+			return h.div.onMount(TellWaitingTab({ action })).children(
+				Notice(h, {
+					outcome: "success",
+					title,
+					text: isSpare
+						? `${text} You can close this tab and go back to the one you started in.`
+						: text,
+				}),
+			)
+		},
+	})
+
+export const SubscribeSuccessPage = successPage("Subscribe")
+
+export const UnsubscribeSuccessPage = successPage("Unsubscribe")
 
 /** A page that shows the message its address carries. */
 const errorPage = (title: string, notice: Pick<NoticeOptions, "title" | "links">) =>

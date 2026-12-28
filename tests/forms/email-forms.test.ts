@@ -1,9 +1,10 @@
 import { describe, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Array as Arr, Effect } from "effect"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { Story } from "effect/ui/testing"
 import { expect } from "vite-plus/test"
+import { AwaitConfirmation, confirmed } from "@/forms/confirmation"
 import { formToast } from "@/forms/form-toast"
 import { EmailFormMessage, SubscribeForm, UnsubscribeForm } from "@/forms/newsletter-forms"
 import { FormSubmission, SendForm } from "@/forms/send-form"
@@ -21,6 +22,14 @@ describe.each([
 	{ name: "Unsubscribe", form: UnsubscribeForm, failedTitle: "Failed to send confirmation email!" },
 ] as const)("$name form", ({ name, form, failedTitle }) => {
 	const titles = { sent: "We've received your request", failed: failedTitle }
+
+	const { title, text } = confirmed[name]
+
+	const confirmation = formToast(
+		name,
+		{ success: true, message: text },
+		{ sent: title, failed: title },
+	)
 
 	const sendTo = (address: string) =>
 		SendForm.make({ submission: FormSubmission[name]({ email: address }) })
@@ -48,6 +57,10 @@ describe.each([
 			scene.resolve(SendForm, sent).sent(ToastProvider, formToast(name, sent, titles))
 			scene.expect(email).toHaveValue("")
 			scene.expect(submit).toBeDisabled(false)
+			scene.expectExact(AwaitConfirmation.make({ action: name }))
+
+			// The reader follows the emailed link, in another tab.
+			scene.resolve(AwaitConfirmation, undefined).sent(ToastProvider, confirmation)
 		}),
 	)
 
@@ -62,6 +75,7 @@ describe.each([
 			scene.type(email, "reader@example.com").submit(email)
 			scene.expectExact(sendTo("reader@example.com"))
 			scene.resolve(SendForm, sent).sent(ToastProvider, formToast(name, sent, titles))
+			scene.resolve(AwaitConfirmation, undefined).sent(ToastProvider, confirmation)
 		}),
 	)
 
@@ -76,9 +90,17 @@ describe.each([
 					EmailFormMessage.LeftEmail(),
 					EmailFormMessage.SubmittedForm(),
 				],
-				commands: [[SendForm, { success: () => [sent, failed] }]],
+				commands: [
+					[SendForm, { success: () => [sent, failed] }],
+					[AwaitConfirmation, { success: [undefined] }],
+				],
 				invariant: ({ model, pending }) => {
-					expect(pending.length).toBe(model.sending ? 1 : 0)
+					const sends = Arr.filter(
+						pending,
+						({ command }) => command.name !== AwaitConfirmation.name,
+					)
+
+					expect(sends.length).toBe(model.sending ? 1 : 0)
 				},
 				depth: 8,
 			},
