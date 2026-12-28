@@ -174,6 +174,18 @@ summary {
 		--blockquote-foreground: var(--brand-700);
 	}
 
+	/* A guide's lists are gray in light mode, too dark for these text colors. There each goes a shade deeper. Not a `data-slot`, as `typeset.css` leaves those unstyled. */
+	:root:not(.dark) [data-guide-list] {
+		--primary: var(--brand-800);
+		--tooltip-foreground: var(--brand-800);
+		--tier-uncommon-foreground: var(--color-green-800);
+		--tier-legendary-foreground: var(--color-orange-800);
+		--gum-time-based-foreground: var(--color-green-800);
+		--gum-immediate-foreground: var(--color-orange-800);
+		--threat-low-foreground: var(--color-teal-800);
+		--threat-medium-foreground: var(--color-amber-800);
+	}
+
 	.dark {
 		--background: oklch(0.145 0 0);
 		--foreground: oklch(0.985 0 0);
@@ -248,9 +260,9 @@ summary {
 		--gum-player-activated-foreground: var(--color-purple-700);
 		--threat-low: var(--color-teal-600);
 		--threat-low-foreground: var(--color-teal-700);
-		/* Amber, as yellow-700 reads orange-brown on white. The text is the lightest amber that keeps 4.5:1 there. The bars are decoration, so they can be brighter. */
+		/* Amber, as yellow-700 reads orange-brown on white. The text is the lightest amber that keeps 4.5:1 there and on a callout. The bars are decoration, so they can be brighter. */
 		--threat-medium: var(--color-amber-400);
-		--threat-medium-foreground: oklch(0.577 0.135 60);
+		--threat-medium-foreground: oklch(0.565 0.135 60);
 		--threat-high: var(--color-rose-600);
 		--threat-high-foreground: var(--color-rose-700);
 		/* A shade darker than Elite / Hard's rose, so the two don't blur together. */
