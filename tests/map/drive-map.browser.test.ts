@@ -1,5 +1,6 @@
 import { it } from "@effect/vitest"
 import { Array as Arr, Effect, Layer, Number as Num, Order, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Component, Mount, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { BrowserCase, TestAnimationFrames, TestMediaQueries } from "effect/ui/html/testing"
@@ -7,8 +8,18 @@ import { Case } from "effect/ui/testing"
 import { describe, expect } from "vite-plus/test"
 import { DriveMap } from "@/map/drive-map"
 import { REDUCED_MOTION } from "@/utils/constants"
+import "@/map/map.css"
 
 const Message = UiSchema.TaggedEnum({ Settled: {} })
+
+/** Spots that round to whole pixels in different directions. */
+const PLACES = [
+	[0.4213, 0.4871],
+	[0.4637, 0.5119],
+	[0.5091, 0.4433],
+	[0.5349, 0.5577],
+	[0.5783, 0.5241],
+] as const
 
 const Map = Html.component({
 	name: "Map",
@@ -20,7 +31,11 @@ const Map = Html.component({
 	update: $ => $.model,
 	view: h =>
 		h.div
-			.attrs({ style: "position:fixed;left:0;top:0;width:800px;height:600px" })
+			.attrs({
+				"data-slot": "map-viewport",
+				style:
+					"position:fixed;left:0;top:0;width:800px;height:600px;--map-x:512;--map-y:512;--map-scale:1;--map-w:1024;--map-h:1024",
+			})
 			.onMount(
 				DriveMap({
 					view: { centerX: 512, centerY: 512, zoom: 0 },
@@ -35,9 +50,15 @@ const Map = Html.component({
 				h.div
 					.attrs({ "data-slot": "map-stage", style: "transform-origin:0 0" })
 					.children(h.div.attr("data-slot", "map-tiles")),
-				h.div
-					.attr("data-slot", "map-markers")
-					.children(h.button.attrs({ "data-slot": "map-marker", "data-kind": "marker" })),
+				h.div.attr("data-slot", "map-markers").children(
+					...Arr.map(PLACES, ([x, y]) =>
+						h.button.attrs({
+							"data-slot": "map-marker",
+							"data-kind": "marker",
+							style: `--x:${x};--y:${y};--size:32;width:32px;height:27px;padding:0;border:0`,
+						}),
+					),
+				),
 			),
 })
 
@@ -133,6 +154,20 @@ const openMapWith = Effect.fn(function* (animateZoom: boolean) {
 					...init,
 				}),
 			),
+		/** How far each marker is from its spot on the picture. */
+		strays: () => {
+			const picture = stage.getBoundingClientRect()
+
+			return Arr.map([...markers.children], (element, index) => {
+				const box = element.getBoundingClientRect()
+				const [x, y] = PLACES[index] ?? [0, 0]
+
+				return {
+					x: box.x + box.width / 2 - picture.x - x * picture.width,
+					y: box.y + box.height / 2 - picture.y - y * picture.height,
+				}
+			})
+		},
 		scale: () => Num.round(stage.getBoundingClientRect().width / 1024, 2),
 		/** Whether a click on the marker reaches it. */
 		clicks: (detail = 1) => {
@@ -402,7 +437,9 @@ describe("pinching", () => {
 			touch("pointerup", 352, 305, { pointerId: 1, at: 40 })
 			const after = moved()
 			frame(16)
-			expect(moved()).toEqual(after)
+			// The map goes to whole pixels, less than one away, and no further.
+			expect(Math.abs(moved().x - after.x)).toBeLessThan(1)
+			expect(Math.abs(moved().y - after.y)).toBeLessThan(1)
 			expect(clicks()).toBe(false)
 		}),
 	)
@@ -485,6 +522,66 @@ describe("turning the wheel", () => {
 			for (const map of [off, reduced, pinched]) {
 				expect(map.scale()).toBeGreaterThan(1)
 				expect(scalesOf(map)).toHaveLength(1)
+			}
+		}),
+	)
+})
+
+describe("the markers in a zoom", () => {
+	/** The furthest a marker moves against the picture from one frame to the next, in pixels. */
+	const largestHop = Effect.fnUntraced(function* (map: OpenMap, zoom: () => void) {
+		let before = map.strays()
+		let largest = 0
+
+		const look = () => {
+			const after = map.strays()
+
+			for (const [index, { x, y }] of after.entries()) {
+				const from = before[index] ?? { x, y }
+				largest = Math.max(largest, Math.abs(x - from.x), Math.abs(y - from.y))
+			}
+
+			before = after
+		}
+
+		zoom()
+		look()
+
+		for (let frame = 0; frame < 60; frame++) {
+			map.frame(16)
+			look()
+		}
+
+		// The map comes to rest a moment after its last move.
+		yield* TestClock.adjust("1 second")
+		look()
+
+		for (let frame = 0; frame < 60; frame++) {
+			map.frame(16)
+			look()
+		}
+
+		return largest
+	})
+
+	it.effect("stay on their spots as a wheel's zoom starts, runs and ends", () =>
+		Effect.gen(function* () {
+			const map = yield* openMap
+
+			for (const deltaY of [-200, -130, 170]) {
+				const hop = yield* largestHop(map, () => map.turnWheel({ deltaY }))
+				expect(hop).toBeLessThan(0.3)
+			}
+		}),
+	)
+
+	it.effect("stay on their spots as a pinch ends", () =>
+		Effect.gen(function* () {
+			const map = yield* openMap
+
+			for (const deltaY of [-23, -31, 17]) {
+				const hop = yield* largestHop(map, () => map.turnWheel({ ctrlKey: true, deltaY }))
+				expect(hop).toBeLessThan(0.3)
 			}
 		}),
 	)
