@@ -42,6 +42,7 @@ const Map = Html.component({
 					tiles: "astra-malorum/astra-malorum-layer",
 					openPlace: null,
 					reveal: null,
+					iconSize: 32,
 					animateZoom: h.props.animateZoom,
 					animateFlyTo: true,
 				}).pipe(Mount.map(() => Message.Settled())),

@@ -116,6 +116,7 @@ describe("the map screen", () => {
 						tiles: "terminus/terminus-layer",
 						openPlace: null,
 						reveal: null,
+						iconSize: saved.iconSize,
 						animateZoom,
 						animateFlyTo: true,
 					})

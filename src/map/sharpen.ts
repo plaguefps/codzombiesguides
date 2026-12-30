@@ -142,7 +142,7 @@ export const sharpenerFor = Effect.fnUntraced(function* (
 			img.alt = ""
 			img.draggable = false
 			img.decoding = "async"
-			img.style.cssText = `${tileStyle(set, next)};z-index:${level}`
+			img.style.cssText = `${tileStyle(next)};z-index:${level}`
 			img.src = tileUrl(layer, set.version, next)
 			run(FiberMap.run(loading, key, load(tile)))
 			tiles.set(key, tile)

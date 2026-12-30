@@ -96,13 +96,13 @@ export const tilesIn = (
 	)
 }
 
-/** Where a tile sits on the map, in shares of it, so it keeps its place at any size. */
-export const tileStyle = (base: Size, { level, rect }: Tile): string => {
-	const { width, height } = levelSize(base, level)
-	const percent = (part: number, whole: number) => `${(part / whole) * 100}%`
-
-	return `left:${percent(rect.left, width)};top:${percent(rect.top, height)};width:${percent(rect.width, width)};height:${percent(rect.height, height)}`
-}
+/**
+ * Where a tile sits on the map, at the scale its stage is laid out at. A transform, as browsers
+ * round an image's box to whole pixels, which shifts the picture under the markers when a zoom
+ * ends and the stage is laid out again.
+ */
+export const tileStyle = ({ level, rect }: Tile): string =>
+	`width:${rect.width}px;height:${rect.height}px;transform:scale(calc(var(--map-scale) / ${2 ** level})) translate(${rect.left}px,${rect.top}px)`
 
 /** Names a tile within its layer, `1/2-3`. */
 export const tileKey = ({ level, col, row }: Pick<Tile, "level" | "col" | "row">): string =>
