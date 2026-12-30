@@ -115,7 +115,7 @@ const Stage = <M>(h: Html.H<M>, { tiles }: MapConfigLayer) => {
 					.attrs({
 						"data-fade": "",
 						fetchpriority: "high",
-						style: tileStyle(set, tile),
+						style: tileStyle(tile),
 					}),
 			),
 		),
@@ -379,6 +379,7 @@ export const MapScreen = Html.component({
 						tiles: layer.tiles,
 						openPlace,
 						reveal,
+						iconSize: settings.iconSize,
 						animateZoom: !settings.disableZoomAnimation,
 						animateFlyTo: !settings.disableFlyToAnimation,
 					}).pipe(Mount.map(({ view, minZoom }) => MapMessage.SettledView({ view, minZoom }))),

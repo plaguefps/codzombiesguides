@@ -4,6 +4,7 @@ import { HtmlSubscription } from "effect/ui/html"
 import { CLICKED_MAP, type ClickedPoint } from "@/map/clicked-location"
 import { GestureCommand, GestureEvent, noGesture, stepGesture } from "@/map/gesture-state"
 import {
+	ALIGN_MS,
 	ANIMATION_MS,
 	EXACT,
 	GLIDE_DECAY_PER_MS,
@@ -12,6 +13,7 @@ import {
 	MAX_FRAME_MS,
 	MAX_STRETCH,
 	REST,
+	UNSEEN_PX,
 	WHEEL_GLIDE_MS,
 	WHEEL_REST,
 	easeOut,
@@ -19,6 +21,7 @@ import {
 	parseBoxAttribute,
 	wheelDeltaZoom,
 } from "@/map/motion"
+import { pixelGridFor } from "@/map/pixel-grid"
 import { sharpenerFor } from "@/map/sharpen"
 import { LayerTiles, tileSetOf } from "@/map/tiles"
 import {
@@ -77,6 +80,7 @@ export const DriveMap = Mount.makeStream(
 			openPlace: Schema.NullOr(Schema.String),
 			/** The last search result picked, which the map moves to when it changes. */
 			reveal: Schema.NullOr(Reveal),
+			iconSize: Schema.Finite,
 			/** Whether the controls, keys, area names and wheel animate to their view. */
 			animateZoom: Schema.Boolean,
 			/** Whether the map glides to a marker that opens or takes focus. */
@@ -110,15 +114,17 @@ export const DriveMap = Mount.makeStream(
 				// Where the wheel is zooming to, and the point that stays put. Null when it isn't.
 				let wheel: { readonly zoom: number; readonly anchor: OffsetFromCenter } | null = null
 				let openPlace = initial.openPlace
+				let { iconSize } = initial
 				let animate = { zoom: initial.animateZoom, flyTo: initial.animateFlyTo }
 				// True from the first step of a zoom until the map rests.
 				let zooming = false
 				// The scale the stage is laid out at.
 				let laidOut = Number.NaN
-				// What `map.css` places the markers for.
+				// What the markers were last put on whole pixels for.
 				let restScale = Number.NaN
 				let restStep = Number.NaN
 				let gesture = noGesture
+				const grid = pixelGridFor(markers, image)
 				const sharpen = yield* sharpenerFor(tiles, initial.tiles)
 				// One item per write. Debounced, it marks the map at rest.
 				const moves = yield* Queue.sliding<void>(1)
@@ -136,54 +142,35 @@ export const DriveMap = Mount.makeStream(
 					if (cancelFrames === null && gesture.pointers.length === 0) settle()
 				})
 
-				// Each marker by itself, as a variable they inherit restyles all of them and their icons.
-				const placeMarkers = (scale: number) => {
-					const markerScale = String(markerScaleAt(scale))
-
-					for (const marker of markers.querySelectorAll<HTMLElement>(
-						":scope > [data-slot=map-marker]",
-					)) {
-						const { kind } = marker.dataset
-						const x = Number(marker.style.getPropertyValue("--x")) * frame.width * scale
-						const y = Number(marker.style.getPropertyValue("--y")) * frame.height * scale
-						marker.style.transform = `translate(${x}px, ${y}px) scale(${kind === "marker" ? markerScale : 1}) translate(-50%, -50%)`
-					}
-				}
-
-				/** Hands the markers back to `map.css`, which puts them on whole pixels. */
-				const restMarkers = (scale: number) => {
-					markers.style.setProperty("--map-scale", String(scale))
-					markers.style.setProperty("--marker-scale", String(markerScaleAt(scale)))
-
-					for (const marker of markers.querySelectorAll<HTMLElement>(
-						":scope > [data-slot=map-marker]",
-					)) {
-						marker.style.removeProperty("transform")
-					}
-				}
+				// The size of a screen pixel, as precise as CSS keeps it. Any more, and a place halfway
+				// between two pixels rounds one way here and the other in `map.css`.
+				const pixel = () => Math.fround(1 / (node.ownerDocument.defaultView?.devicePixelRatio ?? 1))
 
 				/** Moves the layers to the view. A pan moves them by whole screen pixels, a zoom freely. */
 				const draw = () => {
 					const scale = scaleOf(view.zoom)
-					const step = zooming ? EXACT : 1 / (node.ownerDocument.defaultView?.devicePixelRatio ?? 1)
+					const step = zooming ? EXACT : pixel()
 					const stretch = scale / laidOut
-					const translate = layerTranslate(view, step)
+					const translate = layerTranslate(view, step, zooming ? grid.layer : { x: 0, y: 0 })
 
 					if (!zooming || stretch > MAX_STRETCH || stretch < 1 / MAX_STRETCH) {
 						laidOut = scale
-						stage.style.width = `${frame.width * scale}px`
-						stage.style.height = `${frame.height * scale}px`
+						stage.style.setProperty("--map-scale", String(scale))
 					}
 
 					stage.style.transform = `${translate} scale(${scale / laidOut})`
 					markers.style.transform = translate
 
-					if (zooming) placeMarkers(scale)
+					if (zooming) grid.draw(scale)
 					else if (scale !== restScale || step !== restStep) {
 						restScale = scale
 						restStep = step
+						// For `map.css`, which places the markers drawn from here on.
 						markers.style.setProperty("--step", String(step))
-						restMarkers(scale)
+						markers.style.setProperty("--map-scale", String(scale))
+						markers.style.setProperty("--marker-scale", String(markerScaleAt(scale)))
+						grid.rest(view, step)
+						grid.draw(scale)
 					}
 				}
 
@@ -191,6 +178,8 @@ export const DriveMap = Mount.makeStream(
 				const land = () => {
 					if (!zooming) return
 					zooming = false
+					// It can land on the scale it started from, with its markers still between pixels.
+					restScale = Number.NaN
 					draw()
 				}
 
@@ -204,7 +193,17 @@ export const DriveMap = Mount.makeStream(
 					if (openPlace !== null) node.dispatchEvent(new Event("scroll"))
 				}
 
-				const write = (next: View) => {
+				const move = (next: View) => {
+					place(next)
+					node.dataset.moving = ""
+					Queue.offerUnsafe(moves, undefined)
+				}
+
+				/**
+				 * Moves the map. `toward` is the view a zoom ends at and the share of the way left there
+				 * that this frame covers. A gesture has no such view.
+				 */
+				const write = (next: View, toward?: { readonly view: View; readonly share: number }) => {
 					// A wheel past the zoom limit or a drag against an edge changes nothing to redraw.
 					// Exact, since an animation's last frames move less than `sameView` notices.
 					if (
@@ -213,10 +212,14 @@ export const DriveMap = Mount.makeStream(
 						next.zoom === view.zoom
 					)
 						return
-					zooming ||= next.zoom !== view.zoom
-					place(next)
-					node.dataset.moving = ""
-					Queue.offerUnsafe(moves, undefined)
+
+					if (!zooming && next.zoom !== view.zoom) {
+						grid.rest(view, pixel())
+						zooming = true
+					}
+
+					if (zooming && toward !== undefined) grid.approach(toward.view, pixel(), toward.share)
+					move(next)
 				}
 
 				place(view)
@@ -224,6 +227,8 @@ export const DriveMap = Mount.makeStream(
 				// Tells the page the view, once per change. Safe to call after any gesture ends,
 				// including one cut short.
 				const settle = () => {
+					if (zooming && !reducedMotion() && grid.approach(view, pixel(), 0) > UNSEEN_PX)
+						return align()
 					land()
 					const { minZoom } = frame
 
@@ -250,7 +255,6 @@ export const DriveMap = Mount.makeStream(
 				const rest = () => {
 					delete node.dataset.moving
 					sharpen(view, viewport, false)
-					land()
 
 					if (gesture.pointers.length === 0 && cancelFrames === null) settle()
 					const fell = node.ownerDocument.activeElement === node.ownerDocument.body
@@ -282,11 +286,26 @@ export const DriveMap = Mount.makeStream(
 					})
 				}
 
+				/** Eases the markers onto whole pixels after a zoom that couldn't know where it would end. */
+				const align = () => {
+					stop()
+					let left = ALIGN_MS
+
+					everyFrame(dt => {
+						const share = Math.min(1, dt / left)
+						left -= dt
+						grid.approach(view, pixel(), share)
+						move(view)
+
+						return share < 1
+					})
+				}
+
 				const animateTo = (target: View, kind: "zoom" | "flyTo") => {
 					stop()
 
 					if (sameView(target, view) || reducedMotion() || !animate[kind]) {
-						if (!sameView(target, view)) write(target)
+						if (!sameView(target, view)) write(target, { view: target, share: 1 })
 						settle()
 
 						return
@@ -297,9 +316,12 @@ export const DriveMap = Mount.makeStream(
 					goal = target
 
 					everyFrame(dt => {
-						elapsed += dt
-						const t = Math.min(1, elapsed / ANIMATION_MS)
-						write(interpolate(from, target, easeOut(t)))
+						const before = easeOut(elapsed / ANIMATION_MS)
+						elapsed = Math.min(ANIMATION_MS, elapsed + dt)
+						const t = elapsed / ANIMATION_MS
+						const now = easeOut(t)
+						const share = (now - before) / (1 - before)
+						write(interpolate(from, target, now), { view: target, share })
 
 						return t < 1
 					})
@@ -420,7 +442,8 @@ export const DriveMap = Mount.makeStream(
 					// A pinch already moves in small steps, and must keep up with the fingers.
 					if (event.ctrlKey || reducedMotion() || !animate.zoom) {
 						stop()
-						write(zoomAround(view, view.zoom + change, anchor, frame))
+						const next = zoomAround(view, view.zoom + change, anchor, frame)
+						write(next, event.ctrlKey ? undefined : { view: next, share: 1 })
 
 						return
 					}
@@ -436,9 +459,12 @@ export const DriveMap = Mount.makeStream(
 							if (wheel === null) return false
 							const left = wheel.zoom - view.zoom
 							const isOver = Math.abs(left) < WHEEL_REST
-							const step = isOver ? left : left * (1 - Math.exp(-dt / WHEEL_GLIDE_MS))
+							const share = isOver ? 1 : 1 - Math.exp(-dt / WHEEL_GLIDE_MS)
 
-							write(zoomAround(view, view.zoom + step, wheel.anchor, frame))
+							write(zoomAround(view, view.zoom + left * share, wheel.anchor, frame), {
+								view: goal ?? view,
+								share,
+							})
 
 							return !isOver
 						})
@@ -598,6 +624,14 @@ export const DriveMap = Mount.makeStream(
 				yield* Stream.runForEach(changes, args =>
 					Effect.sync(() => {
 						animate = { zoom: args.animateZoom, flyTo: args.animateFlyTo }
+
+						if (args.iconSize !== iconSize) {
+							iconSize = args.iconSize
+
+							// A zoom measures them again when it ends.
+							if (!zooming) grid.release()
+						}
+
 						const picked = args.reveal !== null && args.reveal.seq !== revealed
 
 						if (args.reveal !== null && picked) {
