@@ -310,12 +310,11 @@ summary {
 		--info-foreground: var(--color-blue-700);
 		--info-tag: color-mix(in oklab, var(--color-blue-600) 14%, transparent);
 		--info-tag-foreground: var(--color-blue-700);
-		--toast-success: hsl(143, 85%, 96%);
-		--toast-success-border: hsl(145, 92%, 87%);
-		--toast-success-foreground: hsl(140, 100%, 27%);
-		--toast-error: hsl(359, 100%, 97%);
-		--toast-error-border: hsl(359, 100%, 94%);
-		--toast-error-foreground: hsl(360, 100%, 45%);
+		/* A wash of the tone over the popover color. Opaque, as toasts stack. */
+		--toast-success: color-mix(in oklab, var(--color-green-600) 7%, var(--popover));
+		--toast-success-border: color-mix(in oklab, var(--color-green-600) 28%, transparent);
+		--toast-error: color-mix(in oklab, var(--color-red-600) 7%, var(--popover));
+		--toast-error-border: color-mix(in oklab, var(--color-red-600) 28%, transparent);
 		--valve-green: var(--color-emerald-600);
 		--valve-green-foreground: var(--color-emerald-700);
 		--valve-pink: var(--color-pink-600);
@@ -404,12 +403,10 @@ summary {
 		--info-foreground: var(--color-blue-200);
 		--info-tag: color-mix(in oklab, var(--color-blue-500) 20%, transparent);
 		--info-tag-foreground: var(--color-blue-400);
-		--toast-success: hsl(150, 100%, 6%);
-		--toast-success-border: hsl(147, 100%, 12%);
-		--toast-success-foreground: hsl(150, 86%, 65%);
-		--toast-error: hsl(358, 76%, 10%);
-		--toast-error-border: hsl(357, 89%, 16%);
-		--toast-error-foreground: hsl(358, 100%, 81%);
+		--toast-success: color-mix(in oklab, var(--color-green-500) 13%, var(--popover));
+		--toast-success-border: color-mix(in oklab, var(--color-green-500) 32%, transparent);
+		--toast-error: color-mix(in oklab, var(--color-red-500) 13%, var(--popover));
+		--toast-error-border: color-mix(in oklab, var(--color-red-500) 32%, transparent);
 		--valve-green: var(--color-emerald-300);
 		--valve-green-foreground: var(--color-emerald-200);
 		--valve-pink: var(--color-pink-300);
@@ -523,6 +520,10 @@ summary {
 	--color-major-augment-foreground: var(--major-augment-foreground);
 	--color-success: var(--success);
 	--color-success-foreground: var(--success-foreground);
+	--color-toast-success: var(--toast-success);
+	--color-toast-success-border: var(--toast-success-border);
+	--color-toast-error: var(--toast-error);
+	--color-toast-error-border: var(--toast-error-border);
 	--color-success-tag: var(--success-tag);
 	--color-success-tag-foreground: var(--success-tag-foreground);
 	--color-donate: var(--donate);
@@ -536,12 +537,6 @@ summary {
 	--color-info-foreground: var(--info-foreground);
 	--color-info-tag: var(--info-tag);
 	--color-info-tag-foreground: var(--info-tag-foreground);
-	--color-toast-success: var(--toast-success);
-	--color-toast-success-border: var(--toast-success-border);
-	--color-toast-success-foreground: var(--toast-success-foreground);
-	--color-toast-error: var(--toast-error);
-	--color-toast-error-border: var(--toast-error-border);
-	--color-toast-error-foreground: var(--toast-error-foreground);
 	--color-valve-green: var(--valve-green);
 	--color-valve-green-foreground: var(--valve-green-foreground);
 	--color-valve-pink: var(--valve-pink);
