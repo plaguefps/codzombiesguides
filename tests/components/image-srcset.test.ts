@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vite-plus/test"
-import { generateImgAttrs, getGuideImageVariants, getImageVariants } from "@/lib/generate-img-attrs"
+import {
+	generateImgAttrs,
+	getGuideImageVariants,
+	getImageVariants,
+} from "@/utils/images/generate-img-attrs"
 
 const imageVariants = {
 	"/maps/big.webp": { sourceWidth: 1917, widths: [384, 1200] },
@@ -99,6 +103,16 @@ describe("generateImgAttrs", () => {
 		expect(generateImgAttrs(src, "100vw", getGuideImageVariants(src, 1773))).toEqual(
 			generateImgAttrs(src, "100vw", getImageVariants(src, imageVariants)),
 		)
+	})
+
+	it("gives a guide image too small for a variant its own file alone", () => {
+		const src = "/content/map/small.webp"
+
+		expect(generateImgAttrs(src, "100vw", getGuideImageVariants(src, 640))).toEqual({
+			src,
+			srcSet: undefined,
+			sizes: "100vw",
+		})
 	})
 
 	it("looks up a guide image outside /content when it has no source width", () => {

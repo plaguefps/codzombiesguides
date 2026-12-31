@@ -1,0 +1,219 @@
+{
+	"ashes-of-the-damned/ashes-of-the-damned-layer": {
+		"version": "cda43ce648",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 3,
+		"placeholder": "data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAABwBACdASogACAAPtFep0+oJKMiKAgBABoJZwAALnRqYJyv7MTP0ajpRxDGAAD+7odYP/82FkPE22ECltDw2aSDQXqrArw6U1mkwiYnGzW0CSwxBifZmWM/EjfbM0WcApYWwKnOF/04QUMkLfaAAA=="
+	},
+	"astra-malorum/astra-malorum-layer": {
+		"version": "674163eddf",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 2,
+		"placeholder": "data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAAAwBACdASogACAAPtFWpkuoJKOhqA1RABoJaQAA2DFDZjOrlkFMBv/h3gAA/vev3xb0zduyXyIZ65ZUm9ghSj9qnqKURHnO3+rx1KZ7JQTN7iSIFM7l4CgioyqLDTxhnvUdlI1jwZNRlM/WMAA="
+	},
+	"astra-malorum/astra-malorum-mars-layer": {
+		"version": "75130e1751",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 2,
+		"placeholder": "data:image/webp;base64,UklGRtAAAABXRUJQVlA4IMQAAACwBQCdASogACAAPsFMoEunpCMht/qoAPAYCWcADoQJcf09WWo6JYS6gC9B+kTxJ1YWjJz3d1AA/veHIpG2M16nnhIvrqnnqaYoG19G2txaDnocwUh7hYVwjDlZdN5YY0i8ajzwgpHyx9FouO0uS+sWSgS70dc0z7SIeFDSOS0fcrGS3lgp7H1wqpbxnYsX6gONxCXKOKpsmG3tmxQHce0l/85o9bzeK71TgmjKhClEgVi3SQxubYHznKNhmU75sJ7LAAAA"
+	},
+	"citadelle-des-morts/citadelle-des-morts-layer": {
+		"version": "ff03f9599e",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAABQBQCdASogACAAPtFQpEuoJCOhsBgMAQAaCWUAyyw0b2oklF7vi31lI9CjcdJqUQgOfEAA/vnyAS5DzfK3eK/VzMobNC3arLoZQYo0FyD4diEB2Q1m3A89uIEuUEVQiRBDcYazXedTPBFCXbfwEePWsAA="
+	},
+	"citadelle-des-morts/citadelle-des-morts-underground-layer": {
+		"version": "4c82d6bcb3",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAABwBACdASogACAAPtFUokuoJKMhsAgBABoJZwDHMCHe73kb+vO31wJq+ADbAgD+9XRiZGgavGCwHRolxEmcRI6LGdT63WY92gAAAA=="
+	},
+	"kowakujo/kowakujo-main-map": {
+		"version": "d92a8069bc",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 2,
+		"placeholder": "data:image/webp;base64,UklGRnYAAABXRUJQVlA4IGoAAADwAwCdASogACAAPtFWpU2oJCOiMBgIAQAaCWkAyCAQ72pACTVlZ+KAAP70LJFHpRiAQ52Pbz0775nQcKLI37UH7gApY5EJNM3wIKUyS9Mde28uQtv3S4k3qz58ZKFkjw4DSna1lmJFAAAA"
+	},
+	"liberty-falls/liberty-falls-layer": {
+		"version": "369f0ebb91",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAADQBACdASogACAAPtFgrE8oJaSiKAgBABoJZQDE2FbTW88MfHqcZMXUUAw8RYrwAAD+/QJxWcGlD96kodwZs8OtfscG0H7IiW6X4UjUU+G2278VPhOUHMSTrht1qsRrnzjNk6fUwqHAAA=="
+	},
+	"paradox-junction/paradox-junction-boss-arena-layer": {
+		"version": "8c14b27a70",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 2,
+		"placeholder": "data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAAAQBQCdASogACAAPtFUpU2oJCOiMBgIAQAaCWcAxzA0b9sVq5mbq2DuWb6HeGWJsuxQAP71Zhb1KJlTtzxAJc6NTNhIVlrXrtq4WTbMQr+6AyqmtwqZ0h1kgEMwu2oEyRned6r6FSAF+JRnd/wwQsGGasuCKycAAAA="
+	},
+	"paradox-junction/paradox-junction-destroyed-layer": {
+		"version": "32e66c64fb",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 2,
+		"placeholder": "data:image/webp;base64,UklGRoIAAABXRUJQVlA4IHYAAAAQBQCdASogACAAPtFUpk2oJCOiMBgIAQAaCWcAxzA0b9sVq5nIeWgiw8Gs+YQpsx9AAP71Zhb1KJlTtzxAJc6QPPweDoOOzL/JMs9PaK2mqRykVU1uE40it3r7NwcMo2GyKdP2KBgmLtpv+GCFgbqud5ULcwAA"
+	},
+	"paradox-junction/paradox-junction-normal-layer": {
+		"version": "4afaa881d3",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 2,
+		"placeholder": "data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAADwBACdASogACAAPslWpUunpSOhsBgMAPAZCWcAAPB1nX/jS9mgxxKmZqSgRRJfIAAA/vVmD5vOEcPNadJ3AnbfiesTpOloyoxbGVge+0axWIf8GNfciTfwAWeTqytvQKCpOs7nh0UOppRMdp+HTGn/itZu6uAAAAA="
+	},
+	"reckoning/t1-executive-suites": {
+		"version": "7488f675b0",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAADQBACdASogACAAPtFUokuoJKMhsAgBABoJZwDDcCHf27OFTaQkmg6WPOu5JHNlAAD+9WcaWePckdV5iQbudBn/TX3eg4ZEMTGK6yuFQTVJ1m6Na53s29ZOAOD9L90xgdAxNpE8M8TmNdKFL5EAAA=="
+	},
+	"reckoning/t1-mutant-research-lab": {
+		"version": "1043e46bea",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRnYAAABXRUJQVlA4IGoAAABQBQCdASogACAAPtFiqU+oJaOiKAgBABoJZwC4qBEczgBWMvQVcD4sEbMS1fM8ssO8YAAA/vVmxmsoQG+dcbHvHRDpnemH4upjk6BO8NOVBAjtxrPAqXnEVaWkWRX4I4N9SvnsL4fhH4AA"
+	},
+	"reckoning/t1-project-janus-reception": {
+		"version": "68d4b33333",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAACwBACdASogACAAPtFYpEyoJSOiKA1RABoJZQDL4EXfw+3NKrJTG4SyXrxE+/uAAP765uvyS69K0IVDEUuKc24IWZgEdYOxNoXxGkKxTnf6AAAA"
+	},
+	"reckoning/t1-quantum-computing-core": {
+		"version": "f4b765499e",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAABwBQCdASogACAAPtFYpU0oJKOiMBgIAQAaCWcAwcwQ8OsK9RPFyEp14ByDv8KzCu6swYMAAP71c4NN+s269dxf5uXc7WyLOs4LRwa46QIe199J8CTdqPM6uHpJtlLLCkM3/gNfkvxEg0qZyKfMQXYAAAA="
+	},
+	"reckoning/t2-android-assembly": {
+		"version": "082650fdfc",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAACQBACdASogACAAPtFcpk4oJSOiKAqpABoJZwDGQBbLPhGjk/YI4mVTPuHUvAAA/vDd7rpqNPvzgmyzixk/ANh2MKhOmauic+oWiXY6cNQkqSyvqzOS5AVVhQ1yiK+1N1CwFjvZAAA="
+	},
+	"reckoning/t2-dark-entity-containment": {
+		"version": "edc556db2f",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwBACdASogACAAPtFgpk6oJaMiKAqpABoJZwDAKBEczjHXuBDVRK+5qFe9NFllIAAA/vVmhxVvu2Ze5D/NroAYoPmZbE0FPD0tAAX+XlxqC5HeIAA="
+	},
+	"reckoning/t2-sublevel-10": {
+		"version": "a6b0cd63cb",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAADwBACdASogACAAPtFWokuoJKMhsAgBABoJZwDKACHfwK16poWKS0GTdtWHFPKPtUAA/vVlNFbwYQ28m5P6UGLJIRK5Qd2oQS4v+78wLs9+W0BRG8YbgAAA"
+	},
+	"reckoning/t2-teleportation-lab": {
+		"version": "8cf173eb49",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAABQBACdASogACAAPtFapE2oJSMiKA1RABoJZwDIIBcqoCX/actfFjiW/1gAAP7xABcxxyaM9ANxZXDCEQJSJWZ28I/GqgdIC9JcpVhGfYAAAA=="
+	},
+	"reckoning/t3-dark-aether-elements-vault-1": {
+		"version": "f23f05e33f",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAABQBQCdASogACAAPs1QokunpKMht/VYAPAZiWcAxNgQ7/egJ70ABsOE6Z2W2xzaRuOa5MAA/vVsJirGceHXWbm/Q9ezxGojGmLUMwJmNHvhHWb/8P+HFEEIeMGYOqhteCcSAA=="
+	},
+	"reckoning/t3-dark-aether-elements-vault-2": {
+		"version": "a1ae6ecb4c",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAABQBQCdASogACAAPs1Mo0uno6Mht/VYAPAZiWcAwoAQ7/VZxHLCuVjws30DGZKqG0tzDYAA/vVsJjDNQ9D1ZyOMeilGa4u+oPH1Z7lrJTjl/7gHBTWhWyUva3+SaUD4rkrj3GrRzYQAAA=="
+	},
+	"reckoning/t3-rooftop": {
+		"version": "23b67ebdfd",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAQBQCdASogACAAPsFKoUunpCMht/qoAPAYCWcAwoAh4E2jb4G3aSbW32szwUrgoqRYAP72iaEr1c1QeAD+4YiV40lmjyc2isywUCm8xJIfFmQaxD/0C57olPmq8wAA"
+	},
+	"rex-infernus/rex-infernus-main-layer": {
+		"version": "ff55324615",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 2,
+		"placeholder": "data:image/webp;base64,UklGRpYAAABXRUJQVlA4IIoAAACQBACdASogACAAPtFYpk2oJKOiMBgIAQAaCWkAA+QOZfuEb0YMQ3vEK4ecNwAA/vrqQKx2l2CSDTSGFYNRRgcjRAWOIrD2IvcLtVP2wXYXyXJvssbfWyxJj3vU6zKR07VHsEWPOuAH4ehNVopBSGgw4I7qhGAYdtoc7kFBU1gks2x0Kpd7loNAAAA="
+	},
+	"shattered-veil/shattered-veil-boss-layer": {
+		"version": "ffcfcd1eaf",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAwCdASogACAAPtFWpE2oJCMiMBgIAQAaCWkAygAYPL9SclDrQo4oAP7xDByn06Btsv3M9kLx2CSp+NbpXUZHY/lxJmAAAAA="
+	},
+	"shattered-veil/shattered-veil-layer": {
+		"version": "81da6f9653",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADQBACdASogACAAPtFepk0oJSOiMBgIAQAaCWUAvVg0cLrgx1i2JVCRWmEFdekpuAD+93vSXCsAdLabxIYtirGy7613xzFDsS9k1Z9dUs3q33IYuAA="
+	},
+	"shattered-veil/shattered-veil-underground-layer": {
+		"version": "956312c6ff",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAABQBACdASogACAAPsVMn0unpCKht/qoAPAYiWUAAFu1nGoaqgNOGC5T27AAAP73ccZcJYW9QpXJ9bhcsip0CBDM1OS4AA=="
+	},
+	"terminus/terminus-layer": {
+		"version": "0eaa82ace8",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRsAAAABXRUJQVlA4WAoAAAAQAAAAHwAAHwAAQUxQSCMAAAABFyAWTPyN15VGRMSCmYBJoJkloBmN9/tG9H8CGpyF96cGBwBWUDggdgAAAHAFAJ0BKiAAIAA+vVKfS6clIqG3+qgA4BeJZwC84CHf3N64hbEHba2lB5mLCqC4YbJ+O/AA/vdzBnhozlltZI4v3JGk/jBNI8+26sk6LRhHVsTUn1c9yuVdhKrxQ3mATrnQ8Q8HgCKnk4OP2R9D+r67AAMgAAA="
+	},
+	"terminus/terminus-underground-layer": {
+		"version": "bfe3a2b4ba",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRswAAABXRUJQVlA4WAoAAAAQAAAAHwAAHwAAQUxQSCMAAAABFyAWTPyN15VGRMSCmYBJoJkloBmN9/tG9H8CGpyF96cGBwBWUDggggAAADAFAJ0BKiAAIAA+0VyoTiglJCIoCqkAGglnAKwANO/fDJkU26V6cvaAtBTda/IQbQAAAP75vX3ikB/9bocrTt/y2nP7IA7+psA7Eq3vLIhps2PxsxsILzoKk2Ee5WwvrKCerH9kw1eQd0Umk2cRdB4BTxUEALWJ8wwd/uMzQhoAAAA="
+	},
+	"the-tomb/the-tomb-dark-aether-nexus-layer": {
+		"version": "0511cbea5f",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQBACdASogACAAPtFMtFooIqUlFAEAGglnAMTYVk8cYa1NbVR35uLtkVdRexOHAAD++mHZj9EIG8Er0AOnQEeEkHHANx5IpoHx9LghjCAAAA=="
+	},
+	"the-tomb/the-tomb-layer": {
+		"version": "77e469f0e3",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 1,
+		"placeholder": "data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAAAQBQCdASogACAAPr1OnkunJKKht/qoAOAXiWUAyJhXb2s89JrxWaN/j3bg5cuO7wFAAP75wqIlrl8gRHsg4+9+YeNA5U5y+10g2mz3evHAo/ThymSK33qKqNfqSGLpXOctKsoAAAA="
+	},
+	"totenreich/totenreich-boss-fight-arena-layer": {
+		"version": "8ebf15d85e",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 2,
+		"placeholder": "data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAABQBQCdASogACAAPr1QnkunJSKht/qoAOAXiWcAxvx0AUVjs0BoCujKTGnCSF0YnS0e2gAA/pkdLjYdcGk4I/TiA4iDs5B8NR1/SOoChU24S0lev0SNFkUoa5oW6vyJPqnqHwSbWeveyoaChz/brr8N3IO2hojAAAA="
+	},
+	"totenreich/totenreich-eidskallen-layer": {
+		"version": "273ad30856",
+		"width": 1024,
+		"height": 1024,
+		"maxLevel": 2,
+		"placeholder": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAADQBACdASogACAAPs1Yo0unpaMhsBgMAPAZiWUArwwQ4mue2OSPAWTW6fKaOTxMgAD+2R/IlAzc8+hzLJE+2P4itg2UHiBs90lz8PERjPfGakkcZEtJpa3QtbXXwzvxrP3rvKugNasn7gL/fIFVQE5jZDAXmIs4XVsLGf9l8Sw3gnAA"
+	}
+}

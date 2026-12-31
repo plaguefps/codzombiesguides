@@ -28,17 +28,7 @@ import { chromium, expect, type Locator, type Page } from "@playwright/test"
 import { Option } from "effect"
 import { getMapsWithMainQuest } from "../../../../src/data/maps"
 import { MAIN_QUEST_DIFFICULTIES } from "../../../../src/utils/constants"
-import { isInternalHref, slugify } from "../../../../src/utils/shared-functions"
-import {
-	buildSiteRouteIndex,
-	extractLinksFromMdx,
-	findUnclosedMarkdownLinks,
-	loadMdxCorpus,
-	resolveFragment,
-	resolveInternalPath,
-	splitHref,
-} from "../../../../tests/mdx/mdx-link-validation"
-
+import { slugify } from "../../../../src/utils/format"
 const SITE_TITLE = "Call of Duty: Zombies Guides"
 
 const FEATURES = ["main-quests", "side-quests", "relics", "bestiary", "maps"] as const
@@ -238,8 +228,11 @@ function groupMembers(leader: number): number[] {
 		.filter(pid => sameGroup(pid, leader) && procStat(pid)[0] !== "Z")
 }
 
+/** Starts at a random port, as checkouts that launch together would all pick the first free one. */
 async function reservePort() {
-	for (let port = 4180; port < 4280; port += 1) {
+	const start = Math.floor(Math.random() * 100)
+	for (let offset = 0; offset < 100; offset += 1) {
+		const port = 4180 + ((start + offset) % 100)
 		const free = await new Promise<boolean>(resolveFree => {
 			const server = createServer()
 			server.once("error", () => resolveFree(false))
@@ -261,7 +254,8 @@ async function waitUntilReady(meta: RunMeta, child: ChildProcess) {
 		try {
 			const response = await fetch(meta.baseUrl, { redirect: "follow" })
 			const html = await response.text()
-			if (response.ok && html.includes(SITE_TITLE)) return
+			// Another checkout's server may have taken the port while this one was booting.
+			if (response.ok && html.includes(SITE_TITLE) && ownsListenPort(meta.pid, meta.port)) return
 		} catch {
 			// Server is still booting.
 		}
@@ -306,7 +300,7 @@ async function launch() {
 	const logFd = openSync(logPath, "a")
 	const child = spawn(
 		process.execPath,
-		["run", "dev", "--", "--host", "127.0.0.1", "--port", String(port)],
+		["run", "dev", "--", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
 		{
 			cwd: repoRoot,
 			detached: true,
@@ -428,35 +422,6 @@ function checkCatalogSchemaInvariants(): string[] {
 	return problems
 }
 
-async function checkMdxLinkIntegrity(): Promise<string[]> {
-	const problems: string[] = []
-	const corpus = loadMdxCorpus()
-	const routeIndex = await buildSiteRouteIndex()
-
-	for (const file of corpus) {
-		for (const issue of findUnclosedMarkdownLinks(file.content)) {
-			problems.push(`mdx-link: ${file.label}:${issue.line} unclosed link: ${issue.excerpt}`)
-		}
-
-		for (const link of extractLinksFromMdx(file.content)) {
-			if (!isInternalHref(link.href)) continue
-
-			const { pathname, hash } = splitHref(link.href)
-
-			if (pathname && !resolveInternalPath(pathname, routeIndex)) {
-				problems.push(`mdx-link: ${file.label}:${link.line} unknown internal path: ${pathname}`)
-				continue
-			}
-
-			if (!resolveFragment(pathname, hash, routeIndex, file.contentPath)) {
-				problems.push(`mdx-link: ${file.label}:${link.line} unknown heading anchor: #${hash}`)
-			}
-		}
-	}
-
-	return problems
-}
-
 async function doctor() {
 	const meta = loadMeta()
 	const problems: string[] = []
@@ -469,7 +434,7 @@ async function doctor() {
 	try {
 		const response = await fetch(meta.baseUrl)
 		const html = await response.text()
-		const matched = /<title>([^<]*)<\/title>/.exec(html)
+		const matched = /<title[^>]*>([^<]*)<\/title>/.exec(html)
 		title = matched?.[1] ?? ""
 		if (!response.ok) problems.push(`GET / returned ${response.status}`)
 		if (!title.includes(SITE_TITLE)) problems.push(`unexpected page title: ${title}`)
@@ -487,10 +452,8 @@ async function doctor() {
 	console.log(`log=${meta.logPath}`)
 	console.log(`emailMock=${serverEnv.E2E_MOCK_EMAIL}`)
 	const catalogProblems = checkCatalogSchemaInvariants()
-	const linkProblems = await checkMdxLinkIntegrity()
-	problems.push(...catalogProblems, ...linkProblems)
+	problems.push(...catalogProblems)
 	console.log(`catalogInvariants=${catalogProblems.length === 0 ? "valid" : "invalid"}`)
-	console.log(`mdxLinks=${linkProblems.length === 0 ? "valid" : "invalid"}`)
 
 	if (problems.length > 0) {
 		for (const problem of problems) console.log(`problem=${problem}`)
@@ -546,6 +509,11 @@ function parseFeature(value: string | undefined): Feature {
 	}
 }
 
+/** The server draws the whole page, and it takes presses once `entry.client.ts` leaves this mark. */
+async function waitForHydration(page: Page) {
+	await page.waitForFunction(() => performance.getEntriesByName("hydrated").length > 0)
+}
+
 async function openPage(baseUrl: string) {
 	const browser = await chromium.launch({
 		channel: "chromium",
@@ -554,21 +522,12 @@ async function openPage(baseUrl: string) {
 	})
 	try {
 		const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
-		await context.addInitScript(() => {
-			localStorage.setItem(
-				"react-scan-options",
-				JSON.stringify({ enabled: false, showToolbar: false, showFPS: false }),
-			)
-		})
 		const page = await context.newPage()
 		page.setDefaultTimeout(20_000)
 		page.setDefaultNavigationTimeout(45_000)
 		await page.goto(baseUrl, { waitUntil: "domcontentloaded" })
 		await page.getByRole("heading", { name: /Unlock the Secrets of/ }).waitFor()
-		await page.waitForFunction(() => {
-			const trigger = document.querySelector('header [data-slot="drawer-trigger"]')
-			return trigger && Object.keys(trigger).some(key => key.startsWith("__react"))
-		})
+		await waitForHydration(page)
 		return { browser, page }
 	} catch (error) {
 		await browser.close()
@@ -588,25 +547,7 @@ function logStep(dir: string, line: string) {
 	writeFileSync(join(dir, "steps.log"), `${line}\n`, { flag: "a" })
 }
 
-async function hideDevOverlays(page: Page) {
-	await page.evaluate(() => {
-		const overlays = document.querySelectorAll(
-			"[data-react-scan], #react-scan-toolbar-root, #react-scan-root",
-		)
-		overlays.forEach(node => {
-			node.remove()
-		})
-		document.querySelectorAll("canvas").forEach(canvas => {
-			if (canvas.style.position === "fixed") canvas.remove()
-		})
-		document.querySelectorAll('button[aria-label="Open TanStack Devtools"]').forEach(node => {
-			if (node instanceof HTMLElement) node.style.display = "none"
-		})
-	})
-}
-
 async function shot(page: Page, dir: string, name: string) {
-	await hideDevOverlays(page)
 	const path = join(dir, name)
 	await page.screenshot({ path, fullPage: false, animations: "disabled" })
 	logStep(dir, `screenshot=${path}`)
@@ -614,7 +555,6 @@ async function shot(page: Page, dir: string, name: string) {
 }
 
 async function snapshot(page: Page, dir: string, name: string) {
-	await hideDevOverlays(page)
 	const path = join(dir, name)
 	const body = await page.locator("body").ariaSnapshot()
 	writeFileSync(path, body)
@@ -652,36 +592,9 @@ async function waitForListing(page: Page, heading: string) {
 	await page.getByRole("heading", { name: heading, exact: true }).waitFor()
 }
 
-/** Server HTML accepts the click, but the handler runs only after React attaches. */
-async function waitForHydratedButton(page: Page, accessibleName: string) {
-	await page.getByRole("button", { name: accessibleName, exact: true }).waitFor()
-	await page.waitForFunction(name => {
-		const buttons = document.querySelectorAll("button")
-		for (const button of buttons) {
-			if (button.getAttribute("aria-label") !== name) continue
-			return Object.keys(button).some(key => key.startsWith("__react"))
-		}
-		return false
-	}, accessibleName)
-}
-
-/** Server HTML accepts the click, but the list opens only after React attaches. */
-async function waitForHydratedCombobox(page: Page, placeholder: string) {
-	await page.waitForFunction(name => {
-		const inputs = document.querySelectorAll("input[role='combobox']")
-		for (const input of inputs) {
-			if (!(input instanceof HTMLInputElement)) continue
-			if (input.placeholder !== name && input.getAttribute("aria-label") !== name) continue
-			return Object.keys(input).some(key => key.startsWith("__react"))
-		}
-		return false
-	}, placeholder)
-}
-
 async function chooseFilter(page: Page, placeholder: string, optionName: string) {
-	await waitForHydratedCombobox(page, placeholder)
 	const box = page.getByRole("combobox", { name: placeholder })
-	const item = page.locator('[data-slot="combobox-item"]').getByText(optionName, { exact: true })
+	const item = page.getByRole("option", { name: optionName, exact: true })
 	await box.click()
 	try {
 		await item.waitFor({ state: "visible", timeout: 2_000 })
@@ -703,8 +616,8 @@ async function chooseSelect(page: Page, triggerText: string, optionName: string)
 	await page.keyboard.press("Escape")
 }
 
-/** A listing card's title: `CardTitle`, or the map card's `h3`. */
-const cardTitleSelector = '[data-slot="card-title"], h3'
+/** A listing card's title: `CardTitle`, or the map card's heading. */
+const cardTitleSelector = '[data-slot="card-title"], h2'
 
 /**
  * A listing card's link, found by the card's title. The link has no `aria-label`: its name is
@@ -754,8 +667,7 @@ async function driveMainQuests(page: Page, dir: string) {
 	await goHome(page)
 	await page.setViewportSize({ width: 390, height: 844 })
 	await page.getByRole("button", { name: "Toggle Nav" }).click()
-	// SheetClose renders the route anchor with role="button", so it is not a link.
-	const menuItem = page.getByRole("dialog").getByRole("button", { name: "Main Quests", exact: true })
+	const menuItem = page.getByRole("dialog").getByRole("link", { name: "Main Quests", exact: true })
 	await menuItem.click()
 	await waitForListing(page, "Main Quests")
 	await expect(menuItem).toHaveCount(0)
@@ -774,13 +686,12 @@ async function driveMainQuests(page: Page, dir: string) {
 	await clickLink(page, "Go to Main Quests page")
 	await waitForListing(page, "Main Quests")
 	logStep(dir, "entry=pagination")
-	await waitForHydratedButton(page, "Next")
 	const firstCard = firstCardTitle(page)
 	const pageOneCard = await firstCard.textContent()
 	if (!pageOneCard) throw new Error("The first listing card has no title")
-	await page.getByRole("button", { name: "Next", exact: true }).click()
+	await page.getByRole("link", { name: "Next", exact: true }).click()
 	await page.waitForURL(url => url.searchParams.get("page") === "2")
-	await expect(page.getByRole("button", { name: "Page 2", exact: true })).toHaveAttribute(
+	await expect(page.getByRole("link", { name: "Page 2", exact: true })).toHaveAttribute(
 		"aria-current",
 		"page",
 	)
@@ -791,7 +702,7 @@ async function driveMainQuests(page: Page, dir: string) {
 	await page.getByLabel("Black Ops 7", { exact: true }).waitFor()
 	await page.waitForURL(/game=.*black-ops-7/)
 	await page.waitForURL(url => !url.searchParams.has("page"))
-	await expect(page.getByRole("button", { name: "Page 1", exact: true })).toHaveAttribute(
+	await expect(page.getByRole("link", { name: "Page 1", exact: true })).toHaveAttribute(
 		"aria-current",
 		"page",
 	)
@@ -962,25 +873,10 @@ async function driveSideQuests(page: Page, dir: string) {
 	logStep(dir, "result=side-quests-ok")
 }
 
-function typeSearchValues(url: URL): string[] | null {
-	const raw = url.searchParams.get("type")
-	if (raw == null) return null
-
-	try {
-		const parsed: unknown = JSON.parse(raw)
-		if (!Array.isArray(parsed) || !parsed.every(item => typeof item === "string")) return null
-
-		return parsed
-	} catch {
-		return null
-	}
-}
-
 function typeSearchIncludes(url: URL, expected: readonly string[]) {
-	const values = typeSearchValues(url)
-	if (!values || values.length !== expected.length) return false
+	const values = url.searchParams.getAll("type")
 
-	return expected.every(value => values.includes(value))
+	return values.length === expected.length && expected.every(value => values.includes(value))
 }
 
 async function driveRelics(page: Page, dir: string) {
@@ -1049,7 +945,8 @@ async function driveBestiary(page: Page, dir: string) {
 	await expect(page.getByRole("heading", { name: "Spawn behavior", exact: true })).toBeVisible()
 	await expect(page.getByRole("heading", { name: "Combat strategy", exact: true })).toBeVisible()
 	await expect(page.getByText("EMP Grenade", { exact: true })).toBeVisible()
-	await expect(page.locator("h4")).toHaveText(["Ground Slam", "Lightning Bolts", "Charge"])
+	const attacks = page.locator("section").filter({ has: page.getByRole("heading", { name: "Attacks" }) })
+	await expect(attacks.getByRole("heading", { level: 3 })).toHaveText(["Ground Slam", "Lightning Bolts", "Charge"])
 	await page.evaluate(() => window.scrollTo(0, 0))
 	await shot(page, dir, "03-detail.png")
 	await snapshot(page, dir, "03-detail.aria.txt")
@@ -1070,6 +967,20 @@ async function driveBestiary(page: Page, dir: string) {
 	logStep(dir, "result=bestiary-ok")
 }
 
+/** Waits until the map takes presses and every first-level tile of the layer has loaded. */
+async function waitForMapLayer(page: Page, layer: string) {
+	await page.locator('[data-slot="map-page"][data-ready]').waitFor()
+	await page.waitForFunction(layer => {
+		const tiles = [...document.querySelectorAll<HTMLImageElement>('[data-slot="map-base"] img')]
+		return (
+			tiles.length > 0 &&
+			tiles.every(
+				tile => tile.src.includes(`/map-tiles/${layer}/`) && tile.complete && tile.naturalWidth > 0,
+			)
+		)
+	}, layer)
+}
+
 async function driveMaps(page: Page, dir: string) {
 	logStep(dir, "entry=header-nav")
 	await clickLink(page, "Go to Maps page")
@@ -1085,12 +996,8 @@ async function driveMaps(page: Page, dir: string) {
 	logStep(dir, "entry=open-terminus")
 	await cardLink(page, "Terminus Map").click()
 	await page.waitForURL(/\/maps\/terminus/)
-	await page.getByRole("button", { name: "Hide All Markers" }).waitFor()
-	await page.waitForFunction(() => {
-		const image = document.querySelector(".leaflet-image-layer")
-		return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0
-	})
-	const markers = page.locator(".leaflet-marker-icon")
+	await waitForMapLayer(page, "terminus/terminus-layer")
+	const markers = page.locator('[data-slot="map-marker"]')
 	await expect(markers.first()).toBeAttached()
 	const markerCount = await markers.count()
 	await shot(page, dir, "02-terminus.png")
@@ -1110,22 +1017,12 @@ async function driveMaps(page: Page, dir: string) {
 	logStep(dir, "entry=current-map-menu")
 	await chooseSelect(page, "Terminus", "Totenreich")
 	await page.waitForURL(/\/maps\/totenreich/)
-	await expect(page.locator(".leaflet-image-layer")).toHaveAttribute(
-		"src",
-		/totenreich-eidskallen-layer\.webp$/,
-	)
+	await waitForMapLayer(page, "totenreich/totenreich-eidskallen-layer")
 	logStep(dir, `url=${page.url()}`)
 	logStep(dir, "entry=switch-layer")
-	await chooseSelect(page, "Eidskallen", "Boss Fight Arena")
+	await chooseSelect(page, "Main", "Boss Fight Arena")
 	await page.waitForURL(/layer=.*boss-fight-arena/)
-	await expect(page.locator(".leaflet-image-layer")).toHaveAttribute(
-		"src",
-		/totenreich-boss-fight-arena-layer\.webp$/,
-	)
-	await page.waitForFunction(() => {
-		const image = document.querySelector(".leaflet-image-layer")
-		return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0
-	})
+	await waitForMapLayer(page, "totenreich/totenreich-boss-fight-arena-layer")
 	await expect(
 		page.locator('[data-slot="select-trigger"]').filter({ hasText: "Boss Fight Arena" }),
 	).toBeVisible()
@@ -1146,6 +1043,7 @@ async function driveMaps(page: Page, dir: string) {
 	await settingsDialog.getByRole("button", { name: "Save", exact: true }).click()
 	await expect(settingsDialog).not.toBeVisible()
 	await page.reload({ waitUntil: "domcontentloaded" })
+	await waitForHydration(page)
 	await page
 		.getByRole("button", { name: "Map Settings. Keyboard Shortcut: ?", exact: true })
 		.click()

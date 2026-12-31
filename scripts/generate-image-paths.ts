@@ -13,17 +13,18 @@ import {
 	Array as Arr,
 	String as Str,
 	Record as Rec,
+	Result,
 } from "effect"
 import sharp from "sharp"
+import { walkImageFiles } from "@/scripts/image-file-walk"
+import { EXCLUDED_FROM_IMAGE_PATH_TYPES } from "@/scripts/image-variant-policy"
+import { toPascalCase } from "@/utils/format"
 import {
 	isVariantImagePath,
 	VARIANT_WIDTHS_LIST,
 	variantWebPath,
 	type ImageVariantMetadata,
-} from "@/lib/image-variant-paths"
-import { walkImageFiles } from "@/scripts/image-file-walk"
-import { EXCLUDED_FROM_IMAGE_PATH_TYPES } from "@/scripts/image-variant-policy"
-import { toPascalCase } from "@/utils/shared-functions"
+} from "@/utils/images/image-variant-paths"
 
 export class ImageMetadataError extends Schema.TaggedError<
 	ImageMetadataError,
@@ -61,13 +62,27 @@ const listTopLevelDirs = Effect.fn("listTopLevelDirsEffect")(function* (publicDi
 	)
 })
 
+/** The size a browser draws the image at, after EXIF orientation. */
+const imageSize = Effect.fnUntraced(function* (publicDir: string, webPath: string) {
+	const path = yield* Path.Path
+
+	const metadata = yield* Effect.tryPromise({
+		try: () => sharp(path.join(publicDir, Str.slice(1)(webPath))).metadata(),
+		catch: cause =>
+			ImageMetadataError.make({
+				message: `Failed to read base image dimensions: ${webPath}`,
+				cause,
+			}),
+	})
+
+	return metadata.autoOrient
+})
+
 const buildImageVariants = Effect.fnUntraced(function* (
 	basePaths: readonly string[],
 	existingPaths: HashSet.HashSet<string>,
 	publicDir: string,
 ) {
-	const path = yield* Path.Path
-
 	const entries = yield* Effect.forEach(
 		basePaths,
 		basePath =>
@@ -78,19 +93,9 @@ const buildImageVariants = Effect.fnUntraced(function* (
 
 				if (widths.length === 0) return null
 
-				const metadata = yield* Effect.tryPromise({
-					try: () => sharp(path.join(publicDir, Str.slice(1)(basePath))).metadata(),
-					catch: cause =>
-						ImageMetadataError.make({
-							message: `Failed to read base image dimensions: ${basePath}`,
-							cause,
-						}),
-				})
+				const { width } = yield* imageSize(publicDir, basePath)
 
-				return [basePath, { sourceWidth: metadata.autoOrient.width, widths }] satisfies [
-					string,
-					ImageVariantMetadata,
-				]
+				return [basePath, { sourceWidth: width, widths }] satisfies [string, ImageVariantMetadata]
 			}),
 		{ concurrency: 16 },
 	)
@@ -108,17 +113,23 @@ function generateTypeForDir(typeName: string, imagePaths: string[]) {
 	return `export type ${typeName} =\n  ${Arr.join(literals, " |\n  ")};\n`
 }
 
-/** Content images take their widths from the MDX build, which needs only the source width. */
-function generateContentImageWidthsObject(variantMap: Record<string, ImageVariantMetadata>) {
-	const entries = Rec.toEntries(variantMap).sort(([a], [b]) => Str.localeCompare(b)(a))
-
-	const lines = Arr.map(
-		entries,
-		([basePath, { sourceWidth }]) => `  '${Str.replace(/'/g, "\\'")(basePath)}': ${sourceWidth},`,
+/** Content images take their sizes from the guide compiler. */
+const contentImageSizesObject = Effect.fnUntraced(function* (
+	contentPaths: ReadonlyArray<string>,
+	publicDir: string,
+) {
+	const lines = yield* Effect.forEach(
+		[...contentPaths].sort((a, b) => Str.localeCompare(b)(a)),
+		webPath =>
+			Effect.map(
+				imageSize(publicDir, webPath),
+				({ width, height }) => `  '${Str.replace(/'/g, "\\'")(webPath)}': [${width}, ${height}],`,
+			),
+		{ concurrency: 16 },
 	)
 
-	return `export const CONTENT_IMAGE_WIDTHS = {\n${Arr.join(lines, "\n")}\n} as const satisfies Record<string, number>\n`
-}
+	return `export const CONTENT_IMAGE_SIZES = {\n${Arr.join(lines, "\n")}\n} as const satisfies Record<string, readonly [width: number, height: number]>\n`
+})
 
 function generateImageVariantsObject(variantMap: Record<string, ImageVariantMetadata>) {
 	const entries = Rec.toEntries(variantMap).sort(([a], [b]) => Str.localeCompare(b)(a))
@@ -150,12 +161,7 @@ export const generateImagePaths = Effect.fn("generateImagePaths")(function* (
 	const outFile = path.join(cwd, "src/types", "generated", "image-paths.gen.ts")
 	const variantsOutFile = path.join(cwd, "src/types", "generated", "image-variants.gen.ts")
 
-	const contentWidthsOutFile = path.join(
-		cwd,
-		"src/types",
-		"generated",
-		"content-image-widths.gen.ts",
-	)
+	const contentSizesOutFile = path.join(cwd, "src/types/generated/content-image-sizes.gen.ts")
 
 	const exists = yield* fs.exists(publicDir)
 
@@ -192,17 +198,12 @@ export const generateImagePaths = Effect.fn("generateImagePaths")(function* (
 		{ concurrency: "unbounded" },
 	).pipe(Effect.map(results => results.sort((a, b) => Str.localeCompare(b.dir)(a.dir))))
 
-	const variantMap = yield* buildImageVariants(basePaths, existingPaths, publicDir)
-
-	const isContentImage = (_: ImageVariantMetadata, basePath: string) =>
-		Str.startsWith("/content/")(basePath)
-
-	const contentVariantMap = Rec.filter(variantMap, isContentImage)
-
-	const siteVariantMap = Rec.filter(
-		variantMap,
-		(variants, basePath) => !isContentImage(variants, basePath),
+	const [contentPaths, sitePaths] = Arr.partition(basePaths, webPath =>
+		Str.startsWith("/content/")(webPath) ? Result.succeed(webPath) : Result.fail(webPath),
 	)
+
+	const variantMap = yield* buildImageVariants(sitePaths, existingPaths, publicDir)
+	const contentSizes = yield* contentImageSizesObject(contentPaths, publicDir)
 
 	const durationMs = yield* Clock.currentTimeMillis.pipe(
 		Effect.map(now => (now - startTime).toFixed(0)),
@@ -233,19 +234,21 @@ export const generateImagePaths = Effect.fn("generateImagePaths")(function* (
  * THIS FILE IS AUTO-GENERATED.
  * Run 'generate:image:paths' to regenerate.
  */\n`)
-	variantLines.push("import type { ImageVariantMetadata } from '@/lib/image-variant-paths'\n")
+	variantLines.push(
+		"import type { ImageVariantMetadata } from '@/utils/images/image-variant-paths'\n",
+	)
 	variantLines.push(
 		"/** Base image widths and available variants. Absent key = no variants (use base src only). */\n",
 	)
-	variantLines.push(generateImageVariantsObject(siteVariantMap))
+	variantLines.push(generateImageVariantsObject(variantMap))
 
-	const contentWidthLines = [
+	const contentSizeLines = [
 		`/**
  * THIS FILE IS AUTO-GENERATED.
  * Run 'generate:image:paths' to regenerate.
  */\n`,
-		"/** Widths of the `/content` images with responsive variants. Build only: do not import it in client code. */\n",
-		generateContentImageWidthsObject(contentVariantMap),
+		"/** The size of every `/content` image. Build only: do not import it in client code. */\n",
+		contentSizes,
 	]
 
 	const outDir = path.dirname(outFile)
@@ -257,10 +260,10 @@ export const generateImagePaths = Effect.fn("generateImagePaths")(function* (
 
 	yield* fs.writeFileString(outFile, generated)
 	yield* fs.writeFileString(variantsOutFile, Arr.join(variantLines, "\n"))
-	yield* fs.writeFileString(contentWidthsOutFile, Arr.join(contentWidthLines, "\n"))
+	yield* fs.writeFileString(contentSizesOutFile, Arr.join(contentSizeLines, "\n"))
 	yield* Effect.log(`Wrote generated types to: ${outFile}`)
 	yield* Effect.log(`Wrote variant manifest to: ${variantsOutFile}`)
-	yield* Effect.log(`Wrote content image widths to: ${contentWidthsOutFile}`)
+	yield* Effect.log(`Wrote content image sizes to: ${contentSizesOutFile}`)
 	yield* Effect.log(
 		`directories_scanned=${topDirs.length}, total_images=${yield* SynchronizedRef.get(totalImages)}, variant_entries=${Rec.keys(variantMap).length}, duration=${durationMs}ms`,
 	)
