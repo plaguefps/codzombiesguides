@@ -273,4 +273,42 @@ test.describe("in a narrow window", () => {
 		await expect(about(page, "image")).toContainText("Crane Button")
 		await expect(page.getByRole("dialog")).toHaveCount(1)
 	})
+
+	for (const path of [
+		"/main-quests/black-ops-4/blood-of-the-dead",
+		"/main-quests/black-ops-2/origins",
+		"/main-quests/black-ops-cold-war/outbreak",
+	]) {
+		test(`covers each picture of ${path} exactly, whatever its shape`, async ({ page }) => {
+			await page.goto(path, { waitUntil: "domcontentloaded" })
+			await expectHydrated(page)
+
+			const layers = page
+				.locator("#body")
+				.getByRole("button", { name: "Give feedback on this image" })
+
+			await expect(layers.first()).toBeAttached()
+
+			const misplaced = await layers.evaluateAll(buttons => {
+				const names: Array<string> = []
+
+				for (const layer of buttons) {
+					const picture = layer.parentElement?.parentElement?.querySelector("img")
+					const over = layer.getBoundingClientRect()
+					const under = picture?.getBoundingClientRect() ?? new DOMRect()
+
+					const isOver = (["left", "top", "right", "bottom"] as const).every(
+						side => Math.abs(over[side] - under[side]) < 1.5,
+					)
+
+					if (!isOver) names.push(picture?.alt ?? "No picture")
+				}
+
+				return names
+			})
+
+			expect(await layers.count()).toBeGreaterThan(5)
+			expect(misplaced).toEqual([])
+		})
+	}
 })
