@@ -227,7 +227,7 @@ test.describe("on a large screen", () => {
 	})
 })
 
-for (const [shape, path, name, ratio] of [
+for (const [picture, path, name, ratio] of [
 	[
 		"an upright",
 		"/main-quests/black-ops-4/blood-of-the-dead",
@@ -236,7 +236,7 @@ for (const [shape, path, name, ratio] of [
 	],
 	["a wide", "/main-quests/black-ops-2/origins", /Fire Puzzle Cipher Key/, 1795 / 561],
 ] as const) {
-	test(`opens ${shape} image at its own shape, inside the window`, async ({ page }) => {
+	test(`opens ${picture} image at its own shape, inside the window`, async ({ page }) => {
 		await page.goto(path, { waitUntil: "domcontentloaded" })
 		await expectHydrated(page)
 		await page.getByRole("button", { name }).first().click()
