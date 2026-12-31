@@ -2,17 +2,12 @@ import type { MapConfigLayer } from "@/data/interactive-map"
 import type { MapSettings } from "@/map/settings"
 import type { Html } from "effect/ui/html"
 import { cn } from "cn"
-import { Array as Arr, Order } from "effect"
+import { Array as Arr } from "effect"
 import { PopoverTrigger } from "effect/ui/kit"
-import { boundsOf, centerOf, clusterMarkers } from "@/map/cluster"
 import { POPUP_ID } from "@/map/drive-map"
 import { markerIconSize } from "@/map/markers"
-import { namesWithRoom } from "@/map/names"
-import { iconOf, isLabel, numberRepeats, placesOf, type Place } from "@/map/places"
-import { markerScaleAt, scaleOf, type Box, type ImageSize } from "@/map/view"
-
-/** Markers closer than this share of an icon's size group, as less of an icon shows than is hidden. */
-const GROUP_REACH = 0.6
+import { iconOf, isLabel, placesOf, type Place } from "@/map/places"
+import { boundsOf, type Box, type ImageSize } from "@/map/view"
 
 /** An area with no markers in it zooms to this share of the image around its name. */
 const AREA_FALLBACK = 0.05
@@ -40,22 +35,11 @@ export const areaBoxOf = (layer: MapConfigLayer, size: ImageSize, name: Place): 
 	}
 }
 
-/** Names a group by what it holds. */
-const groupName = (group: ReadonlyArray<Place>): string => {
-	const titles = Arr.dedupe(Arr.map(group, place => place.title))
-	const listed = titles.length > 3 ? [...Arr.take(titles, 3), `${titles.length - 3} more`] : titles
-
-	return `${group.length} markers: ${Arr.join(listed, ", ")}`
-}
-
 interface MapMarkersOptions {
 	readonly layer: MapConfigLayer
 	readonly size: ImageSize
 	/** The places the filters show. */
 	readonly places: ReadonlyArray<Place>
-	/** Null until the map has measured the screen. Nothing shows until then. */
-	readonly zoom: number | null
-	readonly atMax: boolean
 	/** The marker whose popup is open. */
 	readonly openPlace: string | null
 	readonly settings: MapSettings
@@ -67,10 +51,10 @@ interface MapMarkersOptions {
  */
 export const MapMarkers = <M>(
 	h: Html.H<M>,
-	{ layer, size, places, zoom, atMax, openPlace, settings }: MapMarkersOptions,
+	{ layer, size, places, openPlace, settings }: MapMarkersOptions,
 ) => {
 	const markerButton = (
-		kind: "area" | "marker" | "group",
+		kind: "area" | "marker",
 		place: { readonly x: number; readonly y: number },
 	) =>
 		h.button.attrs({
@@ -119,73 +103,5 @@ export const MapMarkers = <M>(
 		)
 	}
 
-	// The map zooms to the box around the group's markers, then focuses its first one.
-	const groupOf = (group: Arr.NonEmptyReadonlyArray<Place>, first: Place, name: string) =>
-		markerButton("group", centerOf(group))
-			.key(`cluster-${first.key}`)
-			.id(`cluster-${first.key}`)
-			.class(
-				cn(
-					"grid size-[calc(var(--group-size)*var(--marker-scale,1))] min-h-6 min-w-6 cursor-pointer place-items-center rounded-full bg-popover/90 text-sm font-semibold text-popover-foreground tabular-nums opacity-(--marker-opacity) shadow-md ring-2 ring-info outline-none focus-visible:ring-4",
-				),
-			)
-			.attrs({
-				type: "button",
-				"aria-label": name,
-				"data-map-action": "fit",
-				"data-map-box": boxAttribute(boundsOf(group, size)),
-				"data-map-focus": first.key,
-			})
-			.children(String(group.length))
-
-	if (zoom === null) return []
-	const scale = scaleOf(zoom)
-
-	const names = Arr.map(
-		namesWithRoom(Arr.filter(places, isLabel), size, atMax ? Number.POSITIVE_INFINITY : scale),
-		areaName,
-	)
-
-	const markers = Arr.filter(places, place => !isLabel(place))
-
-	// Markers group only when their icons would overlap on screen. The open marker stays out of any
-	// group, so its popup keeps pointing at it.
-	const groups =
-		settings.groupMarkers && !atMax
-			? [
-					...clusterMarkers(
-						Arr.filter(markers, place => place.key !== openPlace),
-						size,
-						scale,
-						settings.iconSize * markerScaleAt(scale) * GROUP_REACH,
-					),
-					...Arr.map(
-						Arr.filter(markers, place => place.key === openPlace),
-						place => Arr.of(place),
-					),
-				]
-			: Arr.map(markers, place => Arr.of(place))
-
-	// Markers keep the order of their first item. Opening a marker then never moves its button,
-	// which would take the focus off it.
-	const order = new Map(Arr.map(markers, (place, index) => [place.key, index]))
-
-	const markerOrder = Order.mapInput(Order.Number, (group: Arr.NonEmptyReadonlyArray<Place>) =>
-		Arr.min(
-			Arr.map(group, place => order.get(place.key) ?? 0),
-			Order.Number,
-		),
-	)
-
-	const crowded = Arr.filter(groups, group => group.length > 1)
-	const crowdedNames = numberRepeats(Arr.map(crowded, groupName))
-
-	return [
-		...names,
-		...Arr.map(Arr.sort(groups, markerOrder), group =>
-			group.length === 1
-				? marker(group[0])
-				: groupOf(group, group[0], crowdedNames[crowded.indexOf(group)] ?? ""),
-		),
-	]
+	return Arr.map(places, place => (isLabel(place) ? areaName(place) : marker(place)))
 }

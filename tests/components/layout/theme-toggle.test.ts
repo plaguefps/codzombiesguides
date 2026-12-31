@@ -9,20 +9,22 @@ import { button } from "../../locators"
 describe("ThemeToggle", () => {
 	it.effect("toggles on T and on a click", () =>
 		Effect.gen(function* () {
-			const scene = yield* HtmlScene.make(ThemeToggle, { hotkey: true })
-			scene.fireDocument("keydown", { key: "t" }).expectExact(ToggleTheme)
+			const scene = yield* HtmlScene.make(ThemeToggle, { inMenu: false })
+			scene.fireDocument("keydown", { key: "t" }).expectExact(ToggleTheme.make({ fade: true }))
 			scene.resolve(ToggleTheme, undefined)
-			scene.click(button(/^Toggle Theme/)).expectExact(ToggleTheme)
+			scene.click(button(/^Toggle Theme/)).expectExact(ToggleTheme.make({ fade: true }))
 			scene.resolve(ToggleTheme, undefined)
 		}),
 	)
 
-	it.effect("leaves T to the header's toggle in the mobile menu", () =>
-		Effect.gen(function* () {
-			const scene = yield* HtmlScene.make(ThemeToggle, { hotkey: false })
-			expect(scene.subscriptions).toEqual([])
-			scene.click(button("Toggle Theme")).expectExact(ToggleTheme)
-			scene.resolve(ToggleTheme, undefined)
-		}),
+	it.effect(
+		"leaves T to the header's toggle in the mobile menu, and skips the fade that unblurs the page",
+		() =>
+			Effect.gen(function* () {
+				const scene = yield* HtmlScene.make(ThemeToggle, { inMenu: true })
+				expect(scene.subscriptions).toEqual([])
+				scene.click(button("Toggle Theme")).expectExact(ToggleTheme.make({ fade: false }))
+				scene.resolve(ToggleTheme, undefined)
+			}),
 	)
 })

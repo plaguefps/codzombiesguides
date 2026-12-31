@@ -31,6 +31,12 @@ export const REST = "150 millis"
 // A zoom places the layers to this fraction of a pixel, so nothing on them jumps between frames.
 export const EXACT = 0.001
 
+/** How long a pinch takes to put the markers on whole pixels once the fingers lift. */
+export const ALIGN_MS = 150
+
+/** A move this small, in pixels, can't be seen. */
+export const UNSEEN_PX = 0.02
+
 // How far a zoom stretches the picture before it's drawn again, so a long one stays readable.
 export const MAX_STRETCH = 2
 

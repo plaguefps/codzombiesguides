@@ -108,8 +108,18 @@ summary {
 
 /* Set for one frame while the theme switches, so every color changes at once instead of some easing over. */
 .theme-switching,
-.theme-switching * {
+.theme-switching :not(:autofill) {
 	transition: none !important;
+}
+
+/*
+ * Browsers force their own colors on a field they fill in: black text in Safari, and a tinted box. Only
+ * this property wins over the text's. `Input` holds the box clear with a transition that never ends,
+ * which the rule above must leave running, or the box shows the browser's tint.
+ */
+:autofill {
+	-webkit-text-fill-color: var(--foreground);
+	caret-color: var(--foreground);
 }
 
 @custom-variant dark (&:is(.dark *));
@@ -162,6 +172,18 @@ summary {
 
 		--tooltip-foreground: var(--brand-700);
 		--blockquote-foreground: var(--brand-700);
+	}
+
+	/* A guide's lists are gray in light mode, too dark for these text colors. There each goes a shade deeper. Not a `data-slot`, as `typeset.css` leaves those unstyled. */
+	:root:not(.dark) [data-guide-list] {
+		--primary: var(--brand-800);
+		--tooltip-foreground: var(--brand-800);
+		--tier-uncommon-foreground: var(--color-green-800);
+		--tier-legendary-foreground: var(--color-orange-800);
+		--gum-time-based-foreground: var(--color-green-800);
+		--gum-immediate-foreground: var(--color-orange-800);
+		--threat-low-foreground: var(--color-teal-800);
+		--threat-medium-foreground: var(--color-amber-800);
 	}
 
 	.dark {
@@ -238,9 +260,9 @@ summary {
 		--gum-player-activated-foreground: var(--color-purple-700);
 		--threat-low: var(--color-teal-600);
 		--threat-low-foreground: var(--color-teal-700);
-		/* Amber, as yellow-700 reads orange-brown on white. The text is the lightest amber that keeps 4.5:1 there. The bars are decoration, so they can be brighter. */
+		/* Amber, as yellow-700 reads orange-brown on white. The text is the lightest amber that keeps 4.5:1 there and on a callout. The bars are decoration, so they can be brighter. */
 		--threat-medium: var(--color-amber-400);
-		--threat-medium-foreground: oklch(0.577 0.135 60);
+		--threat-medium-foreground: oklch(0.565 0.135 60);
 		--threat-high: var(--color-rose-600);
 		--threat-high-foreground: var(--color-rose-700);
 		/* A shade darker than Elite / Hard's rose, so the two don't blur together. */
@@ -288,12 +310,11 @@ summary {
 		--info-foreground: var(--color-blue-700);
 		--info-tag: color-mix(in oklab, var(--color-blue-600) 14%, transparent);
 		--info-tag-foreground: var(--color-blue-700);
-		--toast-success: hsl(143, 85%, 96%);
-		--toast-success-border: hsl(145, 92%, 87%);
-		--toast-success-foreground: hsl(140, 100%, 27%);
-		--toast-error: hsl(359, 100%, 97%);
-		--toast-error-border: hsl(359, 100%, 94%);
-		--toast-error-foreground: hsl(360, 100%, 45%);
+		/* A wash of the tone over the popover color. Opaque, as toasts stack. */
+		--toast-success: color-mix(in oklab, var(--color-green-600) 7%, var(--popover));
+		--toast-success-border: color-mix(in oklab, var(--color-green-600) 28%, transparent);
+		--toast-error: color-mix(in oklab, var(--color-red-600) 7%, var(--popover));
+		--toast-error-border: color-mix(in oklab, var(--color-red-600) 28%, transparent);
 		--valve-green: var(--color-emerald-600);
 		--valve-green-foreground: var(--color-emerald-700);
 		--valve-pink: var(--color-pink-600);
@@ -382,12 +403,10 @@ summary {
 		--info-foreground: var(--color-blue-200);
 		--info-tag: color-mix(in oklab, var(--color-blue-500) 20%, transparent);
 		--info-tag-foreground: var(--color-blue-400);
-		--toast-success: hsl(150, 100%, 6%);
-		--toast-success-border: hsl(147, 100%, 12%);
-		--toast-success-foreground: hsl(150, 86%, 65%);
-		--toast-error: hsl(358, 76%, 10%);
-		--toast-error-border: hsl(357, 89%, 16%);
-		--toast-error-foreground: hsl(358, 100%, 81%);
+		--toast-success: color-mix(in oklab, var(--color-green-500) 13%, var(--popover));
+		--toast-success-border: color-mix(in oklab, var(--color-green-500) 32%, transparent);
+		--toast-error: color-mix(in oklab, var(--color-red-500) 13%, var(--popover));
+		--toast-error-border: color-mix(in oklab, var(--color-red-500) 32%, transparent);
 		--valve-green: var(--color-emerald-300);
 		--valve-green-foreground: var(--color-emerald-200);
 		--valve-pink: var(--color-pink-300);
@@ -501,6 +520,10 @@ summary {
 	--color-major-augment-foreground: var(--major-augment-foreground);
 	--color-success: var(--success);
 	--color-success-foreground: var(--success-foreground);
+	--color-toast-success: var(--toast-success);
+	--color-toast-success-border: var(--toast-success-border);
+	--color-toast-error: var(--toast-error);
+	--color-toast-error-border: var(--toast-error-border);
 	--color-success-tag: var(--success-tag);
 	--color-success-tag-foreground: var(--success-tag-foreground);
 	--color-donate: var(--donate);
@@ -514,12 +537,6 @@ summary {
 	--color-info-foreground: var(--info-foreground);
 	--color-info-tag: var(--info-tag);
 	--color-info-tag-foreground: var(--info-tag-foreground);
-	--color-toast-success: var(--toast-success);
-	--color-toast-success-border: var(--toast-success-border);
-	--color-toast-success-foreground: var(--toast-success-foreground);
-	--color-toast-error: var(--toast-error);
-	--color-toast-error-border: var(--toast-error-border);
-	--color-toast-error-foreground: var(--toast-error-foreground);
 	--color-valve-green: var(--valve-green);
 	--color-valve-green-foreground: var(--valve-green-foreground);
 	--color-valve-pink: var(--valve-pink);

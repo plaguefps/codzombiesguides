@@ -45,8 +45,13 @@ describe("a sharper tile", () => {
 			at(0)
 			expect(tiles()).toHaveLength(0)
 			at(1)
-			yield* drawn(1)
-			expect(tiles()[0]?.style.opacity).toBe("")
+			// The tiles load in any order, and one not drawn before the zoom out would fade in.
+			yield* Effect.promise(() =>
+				vi.waitFor(() => {
+					const again = Arr.filter(tiles(), ({ src }) => src === tile?.src)
+					expect(Arr.map(again, ({ style }) => style.opacity)).toEqual([""])
+				}),
+			)
 		}).pipe(Effect.provide(TestAnimationFrames.layer)),
 	)
 

@@ -10,6 +10,7 @@ import { DialogTrigger } from "effect/ui/kit"
 import { FeaturedImage } from "@/components/featured-image"
 import { Dialog } from "@/components/ui/dialog"
 import { guides } from "@/guides/guide-query"
+import { heldPlace, noTallerThan, sizeOf, widestIn } from "@/guides/image-frame"
 import { inlineIslands } from "@/guides/inline-islands"
 import * as Lazy from "@/guides/lazy-islands"
 import { proseViews } from "@/guides/prose"
@@ -40,9 +41,10 @@ const documentOf = (encoded: Markdown.DocumentEncoded) => {
 	return decoded
 }
 
-const imageOptions = ({ src, width }: GuideImage) => ({
-	image: src,
-	variants: getGuideImageVariants(src, width),
+const imageOptions = (image: GuideImage) => ({
+	...sizeOf(image),
+	image: image.src,
+	variants: getGuideImageVariants(image.src, image.width),
 	sizes: "(max-width: 828px) 100vw, 1200px",
 })
 
@@ -100,11 +102,11 @@ export const GuideBody = Html.component({
 							}).children(
 								FeaturedImage(h, {
 									...imageOptions(image),
-									width: 776,
-									height: 436,
+									// Reaches only pictures close to square or upright, which would fill the screen.
+									style: noTallerThan(image, "45rem"),
 									caption: image.caption,
 									alt: image.alt ?? image.caption ?? "",
-									class: cn("cursor-zoom-in rounded-lg"),
+									class: cn("h-auto cursor-zoom-in rounded-lg"),
 								}),
 							),
 						)
@@ -170,23 +172,25 @@ export const GuideBody = Html.component({
 					description: ZOOM_HELP,
 					hideDescription: true,
 					hideClose: true,
-					// Never smaller than the image in the guide, with room above it for the button that closes it.
-					class: cn(
-						"border-none bg-transparent p-0 ring-0 sm:max-w-[min(100vw-4rem,(100dvh-6rem)*16/9,80rem)]",
-					),
+					// As wide as the image in it, with room above for the button that closes it.
+					class: cn("w-fit max-w-none border-none bg-transparent p-0 ring-0 sm:max-w-none"),
 					content: opened !== null && [
 						h.button
 							.class(cn("rounded-lg"))
-							.attrs({ type: "button", "aria-label": "Zoom image" })
+							.attrs({
+								type: "button",
+								"aria-label": "Zoom image",
+								style: widestIn(opened.image, "min(100vw - 4rem, 80rem)", "(100dvh - 6rem)"),
+							})
 							.children(
 								// The full file, requested only once the reader opens the image.
 								ZoomableImage(h, {
 									isShown: isOpen,
 									image: opened.image.src,
-									width: 1920,
-									height: 1080,
+									...sizeOf(opened.image),
+									style: heldPlace(opened.image),
 									alt: opened.image.alt ?? "",
-									class: cn("rounded-lg"),
+									class: cn("h-auto rounded-lg"),
 								}),
 							),
 						ViewerClose(h, Message.Toggled({ isOpen: false })),

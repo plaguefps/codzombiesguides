@@ -71,8 +71,8 @@ export const proseViews = <M>(): Partial<Markdown.Views<M, Scope.Scope>> => ({
 				}).children(content, Icon(h, ExternalLinkIcon, cn("ml-1 h-4 w-4"))),
 	List: (h, { isOrdered }, items) =>
 		isOrdered
-			? h.ol.class(cn("list-decimal", listClass)).children(items)
-			: h.ul.class(cn("list-disc", listClass)).children(items),
+			? h.ol.class(cn("list-decimal", listClass)).attr("data-guide-list", "").children(items)
+			: h.ul.class(cn("list-disc", listClass)).attr("data-guide-list", "").children(items),
 	Blockquote: (h, _quote, blocks) => Callout(h, ...blocks),
 	ThematicBreak: h => h.hr.class(cn("my-2")),
 	Table: (h, _table, headerRow, bodyRows) =>

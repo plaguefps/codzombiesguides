@@ -12,7 +12,7 @@ import {
 	Number as Num,
 } from "effect"
 import sharp from "sharp"
-import { levelSize, placeholderUrl, tilesIn, tileUrl, type TileSet } from "@/map/tiles"
+import { levelSize, tilesIn, tileUrl, type TileSet } from "@/map/tiles"
 
 /**
  * Cuts the map layers' originals into the tiles the map pages load, under `public/map-tiles`, and
@@ -53,6 +53,7 @@ const Manifest = Schema.Record(
 		width: Schema.Int,
 		height: Schema.Int,
 		maxLevel: Schema.Int,
+		placeholder: Schema.String,
 	}),
 )
 
@@ -88,20 +89,19 @@ export const generateMapTiles = Effect.fn("generateMapTiles")(function* (
 		if (current?.version === version) return [layer, current] as const
 		const image = yield* encode(() => sharp(original).metadata())
 
+		const placeholder = yield* encode(() =>
+			sharp(original).resize(PLACEHOLDER_WIDTH).webp({ quality: 50 }).toBuffer(),
+		)
+
 		const set: TileSet = {
 			version,
 			width: BASE_WIDTH,
 			height: Math.round((image.height / image.width) * BASE_WIDTH),
 			maxLevel: Math.max(0, Math.floor(Math.log2(image.width / BASE_WIDTH))),
+			placeholder: `data:image/webp;base64,${placeholder.toString("base64")}`,
 		}
 
 		yield* fs.remove(path.join(tilesDir, layer), { recursive: true, force: true })
-
-		const placeholder = yield* encode(() =>
-			sharp(original).resize(PLACEHOLDER_WIDTH).webp({ quality: 50 }).toBuffer(),
-		)
-
-		yield* write(placeholderUrl(layer, version), placeholder)
 
 		const sizes = yield* Effect.forEach(
 			Arr.range(0, set.maxLevel),

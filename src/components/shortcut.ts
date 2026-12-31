@@ -9,10 +9,10 @@ import { classTable } from "@/utils/class-table"
 
 const variants = classTable({
 	default:
-		"border-input bg-muted text-muted-foreground shadow-sm dark:border-input dark:bg-input/30 dark:text-foreground/60 dark:shadow-none",
+		"border-input bg-muted text-foreground/70 shadow-sm dark:border-input dark:bg-input/30 dark:text-foreground/60 dark:shadow-none",
 	outline: "border-input bg-transparent text-muted-foreground",
 	ghost:
-		"border-muted bg-muted text-muted-foreground dark:border-input dark:bg-input/30 dark:text-foreground/60",
+		"border-muted bg-muted text-foreground/70 dark:border-input dark:bg-input/30 dark:text-foreground/60",
 })
 
 const keyLabels = new Map([

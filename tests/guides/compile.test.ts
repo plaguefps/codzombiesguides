@@ -67,6 +67,20 @@ describe("compileGuide", () => {
 		])
 	})
 
+	test("adds the size of each image's file", () => {
+		const image = "/content/dead-of-the-night/dotn-sentinel-artifact.webp"
+
+		const { document, carousels } = compile(
+			`::Image{src="${image}"}`,
+			":::Carousel",
+			`::Image{src="${image}"}`,
+			":::",
+		)
+
+		expect(document.blocks[0]).toMatchObject({ attributes: { width: "1867", height: "1185" } })
+		expect(carousels).toEqual([[{ src: image, width: 1867, height: 1185 }]])
+	})
+
 	test("validates YouTube links and extracts id, start offset, and preceding heading title", () => {
 		const { document } = compile(
 			"### Solo Guide by Joltz",

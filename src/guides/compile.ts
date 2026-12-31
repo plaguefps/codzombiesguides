@@ -34,7 +34,7 @@ import { getWeaponBuildByKey } from "@/data/weapon-builds"
 import { getZombieByKey, getZombies, getZombieWeaknesses } from "@/data/zombies"
 import { Tip, textOf, tipKey } from "@/guides/guide"
 import { GuideInlineIslands, GuideIslands, TipIslands, type TipName } from "@/guides/vocabulary"
-import { CONTENT_IMAGE_WIDTHS } from "@/types/generated/content-image-widths.gen"
+import { CONTENT_IMAGE_SIZES } from "@/types/generated/content-image-sizes.gen"
 import { getYouTubeStartSeconds, getYouTubeVideoId, slugify } from "@/utils/format"
 
 // Runs in the build only. It reads every item registry, which no page should ship.
@@ -358,19 +358,24 @@ const itemsIn = ({ blocks }: Markdown.Document): ReadonlyArray<ItemRef> =>
 const decodeImage = Schema.decodeUnknownOption(GuideIslands.Image)
 
 /** Images outside `/content` have no entry, as their sizes are looked up by name on the page. */
-const widthOf = (src: string) => Rec.get<string, number>(CONTENT_IMAGE_WIDTHS, src)
+const sizeOf = (src: string) =>
+	Rec.get<string, readonly [width: number, height: number]>(CONTENT_IMAGE_SIZES, src)
 
 /**
- * Adds each image's own width, validates and enriches YouTube embeds with their video id, start
+ * Adds each image's own size, validates and enriches YouTube embeds with their video id, start
  * offset and preceding heading title, and moves carousel slides into `carousels`.
  */
 const withImages = (document: Markdown.Document) => {
 	const carousels: Array<ReadonlyArray<GuideImage>> = []
 
 	const image = (attributes: Readonly<Record<string, string>>) =>
-		Option.match(widthOf(attributes["src"] ?? ""), {
+		Option.match(sizeOf(attributes["src"] ?? ""), {
 			onNone: () => attributes,
-			onSome: width => ({ ...attributes, width: String(width) }),
+			onSome: ([width, height]) => ({
+				...attributes,
+				width: String(width),
+				height: String(height),
+			}),
 		})
 
 	const youtube = (attributes: Readonly<Record<string, string>>, heading: string | undefined) => {

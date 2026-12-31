@@ -11,6 +11,7 @@ import { DialogTrigger } from "@/components/ui/dialog-trigger"
 import { Tooltip } from "@/components/ui/tooltip"
 import { mapConfigs } from "@/map/map-config-query"
 import { MapRoute } from "@/map/toggle-filter"
+import { HoldKeyboard } from "@/search/hold-keyboard"
 
 export const PressMethod: typeof DialogInteraction = Schema.Literals([
 	"mouse",
@@ -80,41 +81,44 @@ export const MapSearch = Html.component({
 		const popupId = h.id("search")
 		const triggerId = h.id("search-button")
 
-		return h.div.class(cn("contents")).children(
-			Tooltip(h, {
-				key: "search",
-				side: "right",
-				trigger: DialogTrigger(
-					Button(h, { variant: "outline", size: "icon-lg", class: h.props.class })
-						.attrs({ id: triggerId, "aria-label": "Search the map", "aria-keyshortcuts": "/" })
-						.on("pointerenter", Message.ApproachedButton())
-						.on("focus", Message.ApproachedButton()),
-					{
-						open,
-						popupId,
-						onPress: ({ pointerType }) =>
-							Message.PressedButton({ method: pointerType === "" ? "keyboard" : pointerType }),
-					},
-				).children(Icon(h, Search, cn("size-4"))),
-				content: TooltipShortcut(h, { label: "Search the map", keys: "/" }),
-			}),
-			opened &&
-				MapSearchPopup(h, {
-					props: {
-						route: h.props.route,
-						config: h.props.config,
-						open,
-						id: popupId,
-						triggerId,
-						instant,
-						openMethod: method,
-					},
-					onEmit: {
-						RequestedClose: () => Message.RequestedClose(),
-						Chose: () => Message.Chose(),
-						Picked: ({ key }) => Message.Picked({ key }),
-					},
+		return h.div
+			.class(cn("contents"))
+			.onMount(HoldKeyboard())
+			.children(
+				Tooltip(h, {
+					key: "search",
+					side: "right",
+					trigger: DialogTrigger(
+						Button(h, { variant: "outline", size: "icon-lg", class: h.props.class })
+							.attrs({ id: triggerId, "aria-label": "Search the map", "aria-keyshortcuts": "/" })
+							.on("pointerenter", Message.ApproachedButton())
+							.on("focus", Message.ApproachedButton()),
+						{
+							open,
+							popupId,
+							onPress: ({ pointerType }) =>
+								Message.PressedButton({ method: pointerType === "" ? "keyboard" : pointerType }),
+						},
+					).children(Icon(h, Search, cn("size-4"))),
+					content: TooltipShortcut(h, { label: "Search the map", keys: "/" }),
 				}),
-		)
+				opened &&
+					MapSearchPopup(h, {
+						props: {
+							route: h.props.route,
+							config: h.props.config,
+							open,
+							id: popupId,
+							triggerId,
+							instant,
+							openMethod: method,
+						},
+						onEmit: {
+							RequestedClose: () => Message.RequestedClose(),
+							Chose: () => Message.Chose(),
+							Picked: ({ key }) => Message.Picked({ key }),
+						},
+					}),
+			)
 	},
 })
