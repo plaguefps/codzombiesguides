@@ -123,12 +123,6 @@ export const SettingsPanel = Html.component({
 					max: 1,
 					step: 0.05,
 				}),
-				toggle(
-					"group-markers",
-					"groupMarkers",
-					"Group Nearby Markers",
-					"Markers that would overlap show as a count.",
-				),
 			],
 			Animations: [
 				toggle(

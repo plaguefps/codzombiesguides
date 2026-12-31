@@ -14,6 +14,8 @@ export interface TileSet {
 	readonly height: number
 	/** The deepest level. Level `n` is `2^n` times the size of level 0. */
 	readonly maxLevel: number
+	/** A blurry stand-in until the tiles arrive, as a `data:` address. In the page itself, it needs no request. */
+	readonly placeholder: string
 }
 
 /** The layer's tiles, as `scripts/generate-map-tiles.ts` cut them. */
@@ -94,13 +96,13 @@ export const tilesIn = (
 	)
 }
 
-/** Where a tile sits on the map, in shares of it, so it keeps its place at any size. */
-export const tileStyle = (base: Size, { level, rect }: Tile): string => {
-	const { width, height } = levelSize(base, level)
-	const percent = (part: number, whole: number) => `${(part / whole) * 100}%`
-
-	return `left:${percent(rect.left, width)};top:${percent(rect.top, height)};width:${percent(rect.width, width)};height:${percent(rect.height, height)}`
-}
+/**
+ * Where a tile sits on the map, at the scale its stage is laid out at. A transform, as browsers
+ * round an image's box to whole pixels, which shifts the picture under the markers when a zoom
+ * ends and the stage is laid out again.
+ */
+export const tileStyle = ({ level, rect }: Tile): string =>
+	`width:${rect.width}px;height:${rect.height}px;transform:scale(calc(var(--map-scale) / ${2 ** level})) translate(${rect.left}px,${rect.top}px)`
 
 /** Names a tile within its layer, `1/2-3`. */
 export const tileKey = ({ level, col, row }: Pick<Tile, "level" | "col" | "row">): string =>
@@ -110,7 +112,3 @@ const folder = (layer: string, version: string) => `/map-tiles/${layer}/${versio
 
 export const tileUrl = (layer: string, version: string, tile: Tile): string =>
 	`${folder(layer, version)}/${tileKey(tile)}.webp`
-
-/** The blurry stand-in a layer shows until its tiles arrive, under 1 KB. */
-export const placeholderUrl = (layer: string, version: string): string =>
-	`${folder(layer, version)}/placeholder.webp`

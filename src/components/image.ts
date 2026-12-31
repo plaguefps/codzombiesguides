@@ -10,6 +10,7 @@ export interface ImageOptions extends Styled {
 	readonly alt: string
 	readonly width: number
 	readonly height: number
+	readonly style?: string | undefined
 	/** How wide the image is drawn, which picks its file from the generated `srcset`. */
 	readonly sizes?: string | undefined
 	/** Responsive variants of `src`. Looked up by `src` when not provided. */
@@ -35,6 +36,7 @@ export const Image = <M>(h: Html.H<M>, options: ImageOptions) => {
 		fetchpriority: options.fetchPriority,
 		width: String(options.width),
 		height: String(options.height),
+		style: options.style,
 		decoding: "async",
 		sizes,
 		srcset: srcSet,

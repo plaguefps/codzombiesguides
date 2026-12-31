@@ -21,7 +21,7 @@ import {
 	SettingsTab,
 } from "@/map/settings"
 import { SidebarOpen } from "@/map/sidebar-state"
-import { placeholderUrl, tileKey, tileSetOf, tilesIn, tileStyle, tileUrl } from "@/map/tiles"
+import { tileKey, tileSetOf, tilesIn, tileStyle, tileUrl } from "@/map/tiles"
 import { MapRoute, toggleFilterLayer } from "@/map/toggle-filter"
 import { MapControls } from "@/map/ui/map-controls"
 import { areaBoxOf, MapMarkers } from "@/map/ui/map-markers"
@@ -97,13 +97,17 @@ export const MapMessage = UiSchema.TaggedEnum({
 	SavedDraft: {},
 })
 
-/** The picture under the markers: a blurry stand-in under 1 KB, the first level, and the sharper tiles. */
+/** The picture under the markers: a blurry stand-in, the first level, and the sharper tiles. */
 const Stage = <M>(h: Html.H<M>, { tiles }: MapConfigLayer) => {
 	const set = tileSetOf(tiles)
 	const picture = (src: string) => h.img.attrs({ src, alt: "", draggable: "false" })
 
 	return h.div.attr("data-slot", "map-stage").children(
-		picture(placeholderUrl(tiles, set.version)).attr("data-slot", "map-placeholder"),
+		// A background, as it is no picture of its own: audits take a 32 px `<img>` for a blurry one.
+		h.div.attrs({
+			"data-slot": "map-placeholder",
+			style: `background-image:url(${set.placeholder})`,
+		}),
 		h.div.attr("data-slot", "map-base").children(
 			...Arr.map(tilesIn(set, 0), tile =>
 				picture(tileUrl(tiles, set.version, tile))
@@ -111,7 +115,7 @@ const Stage = <M>(h: Html.H<M>, { tiles }: MapConfigLayer) => {
 					.attrs({
 						"data-fade": "",
 						fetchpriority: "high",
-						style: tileStyle(set, tile),
+						style: tileStyle(tile),
 					}),
 			),
 		),
@@ -367,7 +371,7 @@ export const MapScreen = Html.component({
 					"aria-roledescription": "map",
 					"aria-label": pageName,
 					"aria-describedby": HELP_ID,
-					style: `${viewStyle(view, size, size.maxLevel)};--marker-opacity:${settings.opacity};--group-size:${settings.iconSize}px`,
+					style: `${viewStyle(view, size, size.maxLevel)};--marker-opacity:${settings.opacity}`,
 				})
 				.onMount(
 					DriveMap({
@@ -375,15 +379,17 @@ export const MapScreen = Html.component({
 						tiles: layer.tiles,
 						openPlace,
 						reveal,
+						iconSize: settings.iconSize,
 						animateZoom: !settings.disableZoomAnimation,
 						animateFlyTo: !settings.disableFlyToAnimation,
 					}).pipe(Mount.map(({ view, minZoom }) => MapMessage.SettledView({ view, minZoom }))),
 				)
 				.children(
 					Stage(h, layer),
-					h.div
-						.attr("data-slot", "map-markers")
-						.children(...MapMarkers(h, { layer, size, places, zoom, atMax, openPlace, settings })),
+					h.div.attr("data-slot", "map-markers").children(
+						// None until the map has measured the screen, which the server can't.
+						...(zoom === null ? [] : MapMarkers(h, { layer, size, places, openPlace, settings })),
+					),
 				)
 
 			return h.div

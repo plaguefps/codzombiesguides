@@ -228,8 +228,11 @@ function groupMembers(leader: number): number[] {
 		.filter(pid => sameGroup(pid, leader) && procStat(pid)[0] !== "Z")
 }
 
+/** Starts at a random port, as checkouts that launch together would all pick the first free one. */
 async function reservePort() {
-	for (let port = 4180; port < 4280; port += 1) {
+	const start = Math.floor(Math.random() * 100)
+	for (let offset = 0; offset < 100; offset += 1) {
+		const port = 4180 + ((start + offset) % 100)
 		const free = await new Promise<boolean>(resolveFree => {
 			const server = createServer()
 			server.once("error", () => resolveFree(false))
@@ -251,7 +254,8 @@ async function waitUntilReady(meta: RunMeta, child: ChildProcess) {
 		try {
 			const response = await fetch(meta.baseUrl, { redirect: "follow" })
 			const html = await response.text()
-			if (response.ok && html.includes(SITE_TITLE)) return
+			// Another checkout's server may have taken the port while this one was booting.
+			if (response.ok && html.includes(SITE_TITLE) && ownsListenPort(meta.pid, meta.port)) return
 		} catch {
 			// Server is still booting.
 		}
@@ -296,7 +300,7 @@ async function launch() {
 	const logFd = openSync(logPath, "a")
 	const child = spawn(
 		process.execPath,
-		["run", "dev", "--", "--host", "127.0.0.1", "--port", String(port)],
+		["run", "dev", "--", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
 		{
 			cwd: repoRoot,
 			detached: true,

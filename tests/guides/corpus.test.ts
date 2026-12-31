@@ -1,6 +1,14 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { Array as Arr, Match, Option, Predicate, Schema, String as Str } from "effect"
+import {
+	Array as Arr,
+	Match,
+	Option,
+	Predicate,
+	Record as Rec,
+	Schema,
+	String as Str,
+} from "effect"
 import { describe, expect, test } from "vite-plus/test"
 import { getInteractiveMaps } from "@/data/interactive-map"
 import { findMainQuest } from "@/data/maps"
@@ -11,7 +19,9 @@ import { FeedbackSubject } from "@/forms/schemas"
 import { TipIslands } from "@/guides/vocabulary"
 import { AppRoute } from "@/routes"
 import { corpus, imagesOf, linksOf } from "@/tests/guides/corpus"
+import { CONTENT_IMAGE_SIZES } from "@/types/generated/content-image-sizes.gen"
 import { isInternalHref } from "@/utils/format"
+import { contentImageVariants, variantWebPath } from "@/utils/images/image-variant-paths"
 
 type Block = (typeof corpus)[number]["guide"]["document"]["blocks"][number]
 
@@ -44,6 +54,18 @@ describe("the guides", () => {
 
 		expect(images.length).toBeGreaterThan(100)
 		expect(Arr.filter(subjects, subject => !isSubject(subject))).toEqual([])
+	})
+
+	test("have a smaller file for each wide image, which the page's srcset names", () => {
+		const missing = Arr.flatMap(Rec.toEntries(CONTENT_IMAGE_SIZES), ([image, [width]]) =>
+			Arr.flatMap(contentImageVariants(width).widths, variant => {
+				const file = variantWebPath(image, variant)
+
+				return existsSync(join("public", file)) ? [] : [file]
+			}),
+		)
+
+		expect(missing).toEqual([])
 	})
 
 	test("give each heading an id of its own", () => {

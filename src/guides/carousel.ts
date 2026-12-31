@@ -11,6 +11,7 @@ import { Icon } from "@/components/icons/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { ImageFeedback } from "@/guides/guide-feedback"
+import { fitIn, frameOf, heldPlace, sizeOf } from "@/guides/image-frame"
 import { Slides } from "@/guides/slides"
 import { GuideIslands } from "@/guides/vocabulary"
 import { opensViewer, ViewerActions, ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
@@ -60,6 +61,7 @@ export const Carousel = Html.component({
 		const { id, slides } = h.props
 		const count = slides.length
 		const opened = slides[current]
+		const frame = frameOf(slides)
 		const popupId = `${id}-viewer`
 		const triggerId = (index: number) => `${id}-${index}`
 
@@ -169,8 +171,9 @@ export const Carousel = Html.component({
 					inViewer: false,
 					// The viewer moved it, behind the backdrop.
 					instant: isExpanded,
-					content: (image, index) => {
-						const { src, caption, alt, width } = image
+					content: (slide, index) => {
+						const { src, caption, alt, width } = slide
+						const imageStyle = fitIn(slide, frame)
 
 						return h.div.class(cn("relative mt-8 w-full")).children(
 							DialogTrigger(h, {
@@ -183,19 +186,19 @@ export const Carousel = Html.component({
 								FeaturedImage(h, {
 									image: src,
 									variants: getGuideImageVariants(src, width),
-									width: 776,
-									height: 436,
+									...sizeOf(slide),
+									style: imageStyle,
 									caption,
 									alt: alt ?? caption ?? "",
 									sizes: "(max-width: 828px) 100vw, 1200px",
-									class: cn("cursor-zoom-in rounded-lg"),
+									class: cn("h-auto cursor-zoom-in rounded-lg"),
 								}),
 							),
 							// Off screen, the other slides have nothing for the Tab key.
 							index === current &&
 								ImageFeedback(h, {
 									key: triggerId(index),
-									props: { image, imageId: triggerId(index), place: "guide" },
+									props: { image: slide, imageId: triggerId(index), place: "guide", imageStyle },
 								}),
 						)
 					},
@@ -209,7 +212,9 @@ export const Carousel = Html.component({
 							cn("pointer-events-none absolute inset-x-0 top-8 grid *:col-start-1 *:row-start-1"),
 						)
 						.children(
-							h.div.class(cn("aspect-video w-[calc(min(100%+1rem,90vw)-1rem)]")),
+							h.div
+								.class(cn("w-[calc(min(100%+1rem,90vw)-1rem)]"))
+								.attr("style", `aspect-ratio:${frame}`),
 							arrow("previous", "ml-2 justify-self-start md:ml-4"),
 							arrow(
 								"next",
@@ -238,22 +243,23 @@ export const Carousel = Html.component({
 							row({
 								inViewer: true,
 								instant: false,
-								content: ({ src, caption, alt }, index) =>
-									ZoomableImage(h, {
+								content: (slide, index) => {
+									const { src, caption, alt } = slide
+
+									return ZoomableImage(h, {
 										isShown: isExpanded && index === current,
 										image: src,
-										width: 1920,
-										height: 1080,
+										...sizeOf(slide),
+										style: heldPlace(slide),
 										caption,
 										alt: alt ?? caption ?? "",
 										figureClass: cn(
 											pictureAndCaption,
 											"justify-items-center rounded-lg bg-background text-foreground shadow-lg [&>figcaption]:m-0 [&>figcaption]:w-full [&>figcaption]:px-4 [&>figcaption]:py-3 [&>figcaption]:text-center [&>figcaption]:text-base [&>figcaption]:leading-relaxed",
 										),
-										class: cn(
-											"aspect-auto h-auto max-h-[calc(100dvh-12rem)] rounded-lg object-contain",
-										),
-									}),
+										class: cn("h-auto max-h-[calc(100dvh-12rem)] rounded-lg object-contain"),
+									})
+								},
 							}),
 							count > 1 && [
 								arrow("previous", "col-start-1 row-start-1 ml-2 justify-self-start md:ml-4"),

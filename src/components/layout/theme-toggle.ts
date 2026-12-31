@@ -14,17 +14,17 @@ const ThemeToggleMessage = UiSchema.TaggedEnum({ Toggled: {} })
 export const ThemeToggle = Html.component({
 	name: "ThemeToggle",
 	props: Schema.Struct({
-		/** Off for a second copy (the mobile menu), so T doesn't toggle twice. */
-		hotkey: Schema.Boolean,
+		/** For the mobile menu's copy, which leaves T to the header's and switches without a fade. */
+		inMenu: Schema.Boolean,
 		class: Schema.optional(Schema.String),
 	}),
 	model: Schema.Null,
 	message: ThemeToggleMessage,
 }).make({
 	init: () => null,
-	update: $ => $.run(ToggleTheme.make().pipe(Command.asNoop)),
+	update: $ => $.run(ToggleTheme.make({ fade: !$.props.inMenu }).pipe(Command.asNoop)),
 	subscriptions: ({ props }) => [
-		props.hotkey &&
+		!props.inMenu &&
 			HtmlSubscription.shortcuts([{ key: "t", message: ThemeToggleMessage.Toggled() }]),
 	],
 	view: h =>
@@ -33,16 +33,16 @@ export const ThemeToggle = Html.component({
 				trigger: Button(h, { variant: "outline", size: "icon", class: cn("cursor-pointer") })
 					.attr(
 						"aria-label",
-						h.props.hotkey ? "Toggle Theme; keyboard shortcut is T" : "Toggle Theme",
+						h.props.inMenu ? "Toggle Theme" : "Toggle Theme; keyboard shortcut is T",
 					)
 					.on("click", ThemeToggleMessage.Toggled())
 					.children(
 						Icon(h, Sun, cn("hidden size-4 dark:block")),
 						Icon(h, Moon, cn("size-4 dark:hidden")),
 					),
-				content: h.props.hotkey
-					? TooltipShortcut(h, { label: "Toggle Theme", keys: "T" })
-					: "Toggle Theme",
+				content: h.props.inMenu
+					? "Toggle Theme"
+					: TooltipShortcut(h, { label: "Toggle Theme", keys: "T" }),
 			}),
 		),
 })

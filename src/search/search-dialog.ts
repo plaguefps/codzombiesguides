@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons/icon"
 import { Shortcut } from "@/components/shortcut"
 import { Button } from "@/components/ui/button"
 import { DialogTrigger } from "@/components/ui/dialog-trigger"
+import { HoldKeyboard } from "@/search/hold-keyboard"
 
 const SearchPopup = Component.lazy("SearchPopup", () =>
 	import("./search-popup").then(module => module.SearchPopup),
@@ -54,26 +55,29 @@ export const SearchDialog = Html.component({
 	view: (h, { open, opened }) => {
 		const popupId = h.id("search")
 
-		return h.div.class(cn("flex w-fit animate-fade-in items-center justify-center")).children(
-			DialogTrigger(
-				Button(h, {
-					variant: "outline",
-					size: "sm",
-					class: cn("relative gap-x-2 rounded-sm text-xs text-muted-foreground"),
-				})
-					.on("pointerenter", SearchMessage.ApproachedButton())
-					.on("focus", SearchMessage.ApproachedButton()),
-				{ open, popupId, onPress: SearchMessage.Toggled({ open: true }) },
-			).children(
-				Icon(h, Search, cn("size-5")),
-				h.span.class(cn("mr-auto text-sm")).children("Search"),
-				Shortcut(h, { keys: "Mod+K" }),
-			),
-			opened &&
-				SearchPopup(h, {
-					props: { open, id: popupId },
-					onEmit: { RequestedClose: () => SearchMessage.Toggled({ open: false }) },
-				}),
-		)
+		return h.div
+			.class(cn("flex w-fit animate-fade-in items-center justify-center"))
+			.onMount(HoldKeyboard())
+			.children(
+				DialogTrigger(
+					Button(h, {
+						variant: "outline",
+						size: "sm",
+						class: cn("relative gap-x-2 rounded-sm text-xs text-muted-foreground"),
+					})
+						.on("pointerenter", SearchMessage.ApproachedButton())
+						.on("focus", SearchMessage.ApproachedButton()),
+					{ open, popupId, onPress: SearchMessage.Toggled({ open: true }) },
+				).children(
+					Icon(h, Search, cn("size-5")),
+					h.span.class(cn("mr-auto text-sm")).children("Search"),
+					Shortcut(h, { keys: "Mod+K" }),
+				),
+				opened &&
+					SearchPopup(h, {
+						props: { open, id: popupId },
+						onEmit: { RequestedClose: () => SearchMessage.Toggled({ open: false }) },
+					}),
+			)
 	},
 })

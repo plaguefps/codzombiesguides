@@ -11,7 +11,7 @@ import {
 } from "@/data/interactive-map"
 import { getMapByKey } from "@/data/maps"
 import { iconOf, placesOf } from "@/map/places"
-import { placeholderUrl, tileSetOf, tilesIn, tileUrl } from "@/map/tiles"
+import { tileSetOf, tilesIn, tileUrl } from "@/map/tiles"
 import { assertSortedDescByDate } from "@/tests/helpers"
 
 const isOnMap = Num.between({ minimum: 0, maximum: 1 })
@@ -55,7 +55,6 @@ describe("map files", () => {
 						Arr.filter(layer.markers, marker => marker.type !== "label"),
 						iconOf,
 					),
-					placeholderUrl(layer.tiles, set.version),
 					...Arr.flatMap(levels, level =>
 						Arr.map(tilesIn(set, level), tile => tileUrl(layer.tiles, set.version, tile)),
 					),

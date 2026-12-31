@@ -200,7 +200,7 @@ export const ShadowedThroneStatueSolver = Html.component({
 														h.span
 															.class(
 																cn(
-																	"flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary tabular-nums",
+																	"flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-brand-800 tabular-nums dark:text-primary",
 																),
 															)
 															.children(String(step + 1)),
@@ -209,7 +209,7 @@ export const ShadowedThroneStatueSolver = Html.component({
 												h.span
 													.class(
 														cn(
-															"rounded-md bg-primary/15 px-2 py-0.5 font-mono text-xs font-bold text-primary tabular-nums",
+															"rounded-md bg-primary/15 px-2 py-0.5 font-mono text-xs font-bold text-brand-800 tabular-nums dark:text-primary",
 														),
 													)
 													.children(`${times}×`),

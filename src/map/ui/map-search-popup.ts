@@ -3,7 +3,7 @@ import { cn } from "cn"
 import { Array as Arr, Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Autocomplete, Popover } from "effect/ui/kit"
+import { Autocomplete, Popover, VirtualList, VirtualListScrollTo } from "effect/ui/kit"
 import { Search } from "lucide"
 import { Icon } from "@/components/icons/icon"
 import { isShown } from "@/map/filters"
@@ -13,6 +13,7 @@ import { placesOf } from "@/map/places"
 import { searchEntriesOf, searchFor, type SearchEntry } from "@/map/search"
 import { MapRoute } from "@/map/toggle-filter"
 import { PressMethod } from "@/map/ui/map-search"
+import { scrollToResult } from "@/search/scroll-to-result"
 import { capitalize } from "@/utils/format"
 
 export const MapSearchPopupEvents = UiSchema.TaggedEnum({
@@ -24,6 +25,7 @@ export const MapSearchPopupEvents = UiSchema.TaggedEnum({
 const Message = UiSchema.TaggedEnum({
 	RequestedClose: {},
 	UpdatedQuery: { query: Schema.String },
+	Highlighted: { key: Schema.NullOr(Schema.String), index: Schema.Finite, reveal: Schema.Boolean },
 	PickedResult: { label: Schema.String },
 	Settled: { open: Schema.Boolean },
 })
@@ -56,15 +58,25 @@ export const MapSearchPopup = Html.component({
 		query: Schema.String,
 		/** The result picked while this closes. A marker's popup can only take focus after. */
 		picked: Schema.NullOr(Schema.String),
+		highlighted: Schema.Finite,
+		scroll: Schema.NullOr(VirtualListScrollTo),
 	}),
 	message: Message,
 	events: MapSearchPopupEvents,
 	restore: false,
 }).make({
-	init: () => ({ query: "", picked: null }),
+	init: () => ({ query: "", picked: null, highlighted: -1, scroll: null }),
 	update: {
 		RequestedClose: $ => $.emit(MapSearchPopupEvents.RequestedClose()),
 		UpdatedQuery: ($, { query }) => $.evolve({ query }),
+		Highlighted: ($, { key, index, reveal }) =>
+			$.evolve({
+				highlighted: index,
+				scroll:
+					key === null || !reveal
+						? $.model.scroll
+						: scrollToResult({ key, index, from: $.model.highlighted, last: $.model.scroll }),
+			}),
 		PickedResult: ($, { label }) =>
 			Option.match(
 				Arr.findFirst(entriesOf($.props.config, $.props.route), entry => entry.label === label),
@@ -76,12 +88,12 @@ export const MapSearchPopup = Html.component({
 		Settled: ($, { open }) => {
 			if (open) return $.model
 			const { picked } = $.model
-			const reset = $.evolve({ query: "", picked: null })
+			const reset = $.evolve({ query: "", picked: null, highlighted: -1, scroll: null })
 
 			return picked === null ? reset : reset.emit(MapSearchPopupEvents.Picked({ key: picked }))
 		},
 	},
-	view: (h, { query }) => {
+	view: (h, { query, scroll }) => {
 		const { open, id, triggerId, instant, openMethod } = h.props
 
 		return Popover(h, {
@@ -105,7 +117,6 @@ export const MapSearchPopup = Html.component({
 			view: popover => {
 				const panel = () => {
 					const entries = entriesOf(h.props.config, h.props.route)
-					const kinds = new Map(Arr.map(entries, entry => [entry.value, entry.kind]))
 					const found = searchFor(entries, query)
 					const item = ({ value, label }: SearchEntry) => ({ value, label })
 
@@ -117,6 +128,7 @@ export const MapSearchPopup = Html.component({
 							items: Arr.map(entries, item),
 							filteredItems: Arr.map(found, item),
 							autoHighlight: true,
+							virtualized: true,
 						},
 						onEmit: {
 							RequestedOpen: () => undefined,
@@ -132,7 +144,9 @@ export const MapSearchPopup = Html.component({
 								reason === "item-press"
 									? Message.PickedResult({ label: value })
 									: Message.UpdatedQuery({ query: value }),
-							Highlighted: () => undefined,
+							// The pointer is already on what it highlights.
+							Highlighted: ({ value, index, reason }) =>
+								Message.Highlighted({ key: value, index, reveal: reason !== "pointer" }),
 							Settled: () => undefined,
 						},
 						view: search =>
@@ -158,38 +172,58 @@ export const MapSearchPopup = Html.component({
 										),
 									),
 								),
-								h.div
-									.class(
-										cn(
-											"max-h-[min(20rem,calc(var(--available-height)-3rem))] overflow-y-auto overscroll-contain",
-										),
-									)
-									.children(
+								search
+									.empty(h.div.class(cn("p-4 text-center text-sm text-muted-foreground empty:p-0")))
+									.children("Nothing on this map matches"),
+								VirtualList(h, {
+									props: {
+										count: found.length,
+										// Measured, as a long name wraps.
+										itemSize: 28,
+										keys: Arr.map(found, ({ value }) => value),
+										initialCount: 14,
+										overscan: 4,
+										dataset: query,
+										scrollTo: scroll ?? undefined,
+									},
+									view: virtual =>
 										search
-											.empty(
-												h.div.class(cn("p-4 text-center text-sm text-muted-foreground empty:p-0")),
+											.list(
+												virtual.viewport(
+													h.div.class(
+														cn(
+															"max-h-[min(20rem,calc(var(--available-height)-3rem))] overflow-y-auto overscroll-contain not-data-empty:p-1",
+														),
+													),
+												),
 											)
-											.children("Nothing on this map matches"),
-										search.list(h.div.class(cn("p-1 data-empty:p-0"))).children(
-											...Arr.map(search.items, ({ value, label }) =>
-												search
-													.item({
-														element: h.div
-															.key(value)
-															.class(
-																cn(
-																	"flex min-h-7 cursor-default items-center rounded-md py-1 pr-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground pointer-coarse:min-h-10",
-																	kinds.get(value) === "area"
-																		? "pl-2 font-medium"
-																		: "pl-5 text-foreground/80",
-																),
-															),
-														value,
-													})
-													.children(label),
+											.children(
+												virtual.list(h.div.attr("role", "none")).children(
+													...Arr.map(virtual.items, index => {
+														const { value, label, kind } = found[index]!
+
+														// The option is inside, so the row says nothing of its own.
+														return virtual
+															.item({ element: h.div.key(value).attr("role", "none"), index })
+															.children(
+																search
+																	.item({
+																		element: h.div.class(
+																			cn(
+																				"flex min-h-7 cursor-default items-center rounded-md py-1 pr-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground pointer-coarse:min-h-10",
+																				kind === "area"
+																					? "pl-2 font-medium"
+																					: "pl-5 text-foreground/80",
+																			),
+																		),
+																		value,
+																	})
+																	.children(label),
+															)
+													}),
+												),
 											),
-										),
-									),
+								}),
 								search
 									.status(h.div.class(cn("sr-only")))
 									.children(`${found.length} ${found.length === 1 ? "result" : "results"}`),
