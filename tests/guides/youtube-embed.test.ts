@@ -1,10 +1,10 @@
 import { layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { Html, HtmlHead } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { expect } from "vite-plus/test"
-import { YouTubeEmbed } from "@/guides/youtube-embed"
+import { Message, NearOnTouch, YouTubeEmbed } from "@/guides/youtube-embed"
 
 layer(TestHost.layer(), { buildPerTest: true })("YouTubeEmbed", it => {
 	it.effect("renders nothing for an empty video id", () =>
@@ -72,5 +72,17 @@ layer(TestHost.layer(), { buildPerTest: true })("YouTubeEmbed", it => {
 				})
 				yield* play.expect(iframe).toBeFocused()
 			}),
+	)
+
+	it.effect("puts the player itself under a finger before the tap", () =>
+		Effect.gen(function* () {
+			const scene = yield* HtmlScene.make(YouTubeEmbed, { id: "aLL3jmoiKhE", start: 20 })
+			scene.mounted(NearOnTouch, Message.CameNear())
+
+			scene.expect(Locator.tag("button")).toHaveCount(0)
+			scene
+				.expect(Locator.tag("iframe"))
+				.toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/aLL3jmoiKhE?start=20")
+		}),
 	)
 })

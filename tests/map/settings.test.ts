@@ -21,7 +21,6 @@ describe("stored map settings", () => {
 			Option.some({
 				iconSize: 48,
 				opacity: 0.5,
-				groupMarkers: false,
 				disableZoomAnimation: true,
 				disableFlyToAnimation: false,
 				disablePopupAnimation: true,
@@ -31,9 +30,10 @@ describe("stored map settings", () => {
 	})
 
 	test("reads settings that still hold one that was removed", () => {
+		const markers = { ...earlier.markers, group: true }
 		const popups = { disableGradients: false, disableAnimations: true }
 
-		expect(read({ ...earlier, popups })).toEqual(read(earlier))
+		expect(read({ ...earlier, markers, popups })).toEqual(read(earlier))
 	})
 
 	test.each([null, [], { _version: 1 }, { ...earlier, markers: { iconSize: "large" } }])(
@@ -52,7 +52,6 @@ test("previews only how the markers look", () => {
 	const draft: MapSettings = {
 		iconSize: 64,
 		opacity: 0.2,
-		groupMarkers: true,
 		disableZoomAnimation: true,
 		disableFlyToAnimation: true,
 		disablePopupAnimation: true,
@@ -63,6 +62,5 @@ test("previews only how the markers look", () => {
 		...DEFAULT_SETTINGS,
 		iconSize: 64,
 		opacity: 0.2,
-		groupMarkers: true,
 	})
 })

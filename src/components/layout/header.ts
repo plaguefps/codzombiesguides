@@ -53,7 +53,7 @@ export const Header = <M>(h: Html.H<M>, { path }: { readonly path: string }) =>
 							.class(cn("hidden items-center gap-2 lg:inline-flex"))
 							.children(
 								Separator(h, { orientation: "vertical", class: cn("min-h-6") }),
-								ThemeToggle(h, { props: { hotkey: true, class: cn("mr-1 xl:mr-0") } }),
+								ThemeToggle(h, { props: { inMenu: false, class: cn("mr-1 xl:mr-0") } }),
 							),
 					),
 				h.div

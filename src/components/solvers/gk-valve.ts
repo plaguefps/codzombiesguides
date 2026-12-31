@@ -165,7 +165,7 @@ export const GkValve = Html.component({
 													h.span
 														.class(
 															cn(
-																"inline-flex min-w-7 items-center justify-center rounded-md bg-primary/15 px-2 py-0.5 font-mono text-sm font-bold text-primary tabular-nums",
+																"inline-flex min-w-7 items-center justify-center rounded-md bg-primary/15 px-2 py-0.5 font-mono text-sm font-bold text-brand-800 tabular-nums dark:text-primary",
 															),
 														)
 														.children(String(value)),

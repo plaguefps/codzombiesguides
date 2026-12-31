@@ -183,7 +183,7 @@ export const FrozenDawnPillarSolver = Html.component({
 												h.span
 													.class(
 														cn(
-															"rounded-md bg-primary/15 px-2 py-0.5 font-mono text-xs font-bold text-primary tabular-nums",
+															"rounded-md bg-primary/15 px-2 py-0.5 font-mono text-xs font-bold text-brand-800 tabular-nums dark:text-primary",
 														),
 													)
 													.children(`${count}×`),

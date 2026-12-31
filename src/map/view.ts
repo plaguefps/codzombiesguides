@@ -1,4 +1,4 @@
-import { Number as Num, Schema } from "effect"
+import { Array as Arr, Number as Num, Order, Schema } from "effect"
 
 export const MapView = Schema.Struct({
 	centerX: Schema.Finite,
@@ -22,6 +22,22 @@ export const Box = Schema.Struct({
 })
 
 export type Box = typeof Box.Type
+
+/** The box around points that go from 0 at the image's top left to 1 at its bottom right. */
+export const boundsOf = (
+	points: Arr.NonEmptyReadonlyArray<{ readonly x: number; readonly y: number }>,
+	image: ImageSize,
+): Box => {
+	const xs = Arr.map(points, ({ x }) => x * image.width)
+	const ys = Arr.map(points, ({ y }) => y * image.height)
+
+	return {
+		minX: Arr.min(xs, Order.Number),
+		minY: Arr.min(ys, Order.Number),
+		maxX: Arr.max(xs, Order.Number),
+		maxY: Arr.max(ys, Order.Number),
+	}
+}
 
 export interface OffsetFromCenter {
 	readonly dx: number
@@ -162,12 +178,24 @@ export const viewStyle = (view: MapView | null, image: ImageSize, maxZoom: numbe
 		? `--map-x:${image.width / 2};--map-y:${image.height / 2};--map-scale:${fitScaleCss(image, maxZoom)};--map-w:${image.width};--map-h:${image.height}`
 		: `--map-x:${view.centerX};--map-y:${view.centerY};--map-scale:${scaleOf(view.zoom)};--map-w:${image.width};--map-h:${image.height}`
 
-/** Where the map's layers sit, rounded to a step such as the size of a screen pixel. */
-export const layerTranslate = (view: MapView, step: number): string => {
-	const scale = scaleOf(view.zoom)
-	const offset = (center: number) => Math.round((-center * scale) / step) * step
+export interface Offset {
+	readonly x: number
+	readonly y: number
+}
 
-	return `translate(${offset(view.centerX)}px, ${offset(view.centerY)}px)`
+/** Where the map's layers sit, from the middle of the screen. */
+export const translateOf = (view: MapView): Offset => {
+	const scale = scaleOf(view.zoom)
+
+	return { x: -view.centerX * scale, y: -view.centerY * scale }
+}
+
+/** The same as a transform, `nudge` away, rounded to a step such as the size of a screen pixel. */
+export const layerTranslate = (view: MapView, step: number, nudge: Offset): string => {
+	const { x, y } = translateOf(view)
+	const at = (value: number) => Math.round(value / step) * step
+
+	return `translate(${at(x + nudge.x)}px, ${at(y + nudge.y)}px)`
 }
 
 /** How much of the viewport a fitted box fills, so its edges keep some room. */

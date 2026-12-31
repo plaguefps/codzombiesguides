@@ -192,6 +192,8 @@ export const ImageFeedback = Html.component({
 		/** The `id` of the image's button in the guide. */
 		imageId: Schema.String,
 		place: Schema.Literals(["guide", "viewer"]),
+		/** The style that sizes the image in the guide, for what lies over it. */
+		imageStyle: Schema.optionalKey(Schema.String),
 	}),
 	model: Schema.Struct({ isAsking: Schema.Boolean }),
 	message: ImageMessage,
@@ -238,37 +240,40 @@ export const ImageFeedback = Html.component({
 				{ open: request.isOpen && request.triggerId === id, popupId: DIALOG, onPress },
 			).children(Icon(h, MessageCircleHeart), "Feedback")
 
-		return h.div.class(cn("absolute inset-x-0 top-0 z-30 aspect-video", hiddenWithViewer)).children(
-			// Outlives the button over it, so the form gives the focus back to it.
-			h.button
-				.id(id)
-				.class(cn("absolute inset-0 size-full touch-manipulation rounded-lg"))
-				.attrs({
-					type: "button",
-					"aria-label": "Give feedback on this image",
-					"aria-expanded": isAsking ? "true" : "false",
-					"data-dialog-trigger": DIALOG,
-				})
-				.on("click", ImageMessage.TappedImage()),
-			isAsking &&
-				h.div
-					.class(
-						cn(
-							"pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-black/40 backdrop-blur-md transition-opacity duration-200 ease-out starting:opacity-0",
-						),
-					)
-					.onMount(WatchTapsElsewhere().pipe(Mount.map(() => ImageMessage.TappedElsewhere())))
-					.children(
-						Button(h, {
-							variant: "outline",
-							size: "lg",
-							class: cn(
-								"pointer-events-auto h-11 px-4 shadow-lg dark:bg-popover dark:hover:bg-muted starting:scale-95 motion-reduce:starting:scale-100",
+		return h.div
+			.class(cn("absolute inset-x-0 top-0 z-30 mx-auto w-full", hiddenWithViewer))
+			.attr("style", h.props.imageStyle)
+			.children(
+				// Outlives the button over it, so the form gives the focus back to it.
+				h.button
+					.id(id)
+					.class(cn("absolute inset-0 size-full touch-manipulation rounded-lg"))
+					.attrs({
+						type: "button",
+						"aria-label": "Give feedback on this image",
+						"aria-expanded": isAsking ? "true" : "false",
+						"data-dialog-trigger": DIALOG,
+					})
+					.on("click", ImageMessage.TappedImage()),
+				isAsking &&
+					h.div
+						.class(
+							cn(
+								"pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-black/40 backdrop-blur-md transition-opacity duration-200 ease-out starting:opacity-0",
 							),
-						})
-							.on("click", onPress)
-							.children(Icon(h, MessageCircleHeart), "Add to Feedback Form"),
-					),
-		)
+						)
+						.onMount(WatchTapsElsewhere().pipe(Mount.map(() => ImageMessage.TappedElsewhere())))
+						.children(
+							Button(h, {
+								variant: "outline",
+								size: "lg",
+								class: cn(
+									"pointer-events-auto h-11 px-4 shadow-lg dark:bg-popover dark:hover:bg-muted starting:scale-95 motion-reduce:starting:scale-100",
+								),
+							})
+								.on("click", onPress)
+								.children(Icon(h, MessageCircleHeart), "Add to Feedback Form"),
+						),
+			)
 	},
 })

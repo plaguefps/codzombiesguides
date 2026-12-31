@@ -51,6 +51,31 @@ test.describe("map links", () => {
 		await page.goForward()
 		await expect(page.getByRole("switch", { name: "Door Buy", exact: true })).not.toBeChecked()
 	})
+
+	test("toggles a filter from anywhere on its row, once a press", async ({ page }) => {
+		await page.goto("/maps/terminus")
+		await expectInteractiveMapReady(page)
+		const filter = page.getByRole("switch", { name: "Door Buy", exact: true })
+		const row = page.getByRole("listitem").filter({ has: filter })
+		const { width, height } = (await row.boundingBox())!
+		const middle = height / 2
+
+		const spots = [
+			{ x: 24, y: middle },
+			{ x: width / 2, y: 3 },
+			{ x: width - 58, y: middle },
+			{ x: width - 24, y: middle },
+			{ x: width - 3, y: height - 3 },
+		]
+
+		let shown = true
+
+		for (const position of spots) {
+			await row.click({ position })
+			shown = !shown
+			await expect(filter).toBeChecked({ checked: shown })
+		}
+	})
 })
 
 test.describe("map before its script runs", () => {
@@ -105,6 +130,28 @@ test.describe("map on a desktop", () => {
 		await zoomIn.click()
 		await expect(zoomIn).toHaveAttribute("aria-disabled", "true")
 		await expect(page.locator('[data-slot="map-tiles"] img[src*="/1/"]').first()).toBeVisible()
+	})
+
+	test("shows every area's name, however far out the map is", async ({ page }) => {
+		await openMap(page, "/maps/ashes-of-the-damned")
+		const names = page.locator('[data-slot="map-marker"][data-kind="area"]')
+		const whole = await names.count()
+		expect(whole).toBeGreaterThan(30)
+		const before = await scale(page)
+		await page.getByRole("button", { name: "Zoom In" }).click()
+		await expect.poll(() => scale(page)).toBeGreaterThan(before)
+		await expect(names).toHaveCount(whole)
+	})
+
+	test("draws only the results in sight, and keeps the highlighted one there", async ({ page }) => {
+		await openMap(page, "/maps/ashes-of-the-damned")
+		await page.keyboard.press("/")
+		const box = page.getByRole("combobox", { name: "Search areas and markers" })
+		await expect(page.getByRole("option").first()).toBeVisible()
+		expect(await page.getByRole("option").count()).toBeLessThan(40)
+
+		for (let press = 0; press < 25; press++) await box.press("ArrowDown")
+		await expect(page.locator('[role="option"][data-highlighted]')).toBeInViewport({ ratio: 1 })
 	})
 
 	test("finds a marker from the keyboard alone", async ({ page }) => {
@@ -226,20 +273,6 @@ test.describe("map on a desktop", () => {
 		await dialog.getByRole("button", { name: "Save" }).click()
 		await page.reload()
 		await expect.poll(size).toBe(44)
-	})
-
-	test("groups markers that overlap when asked to", async ({ page }) => {
-		await openMap(page, "/maps/terminus")
-		const all = await markers(page).count()
-		await page.keyboard.press("?")
-		await page.getByRole("switch", { name: "Group Nearby Markers" }).click()
-		await page.getByRole("button", { name: "Save" }).click()
-		const groups = page.locator('[data-slot="map-marker"][data-kind="group"]')
-		await expect(groups.first()).toBeVisible()
-		expect(await markers(page).count()).toBeLessThan(all)
-		const before = await scale(page)
-		await groups.first().click({ force: true })
-		await expect.poll(() => scale(page)).toBeGreaterThan(before)
 	})
 })
 

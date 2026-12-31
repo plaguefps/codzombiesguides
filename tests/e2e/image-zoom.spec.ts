@@ -226,3 +226,33 @@ test.describe("on a large screen", () => {
 		expect((await boxOf(carousel.image)).width).toBeCloseTo(1280, 0)
 	})
 })
+
+for (const [picture, path, name, ratio] of [
+	[
+		"an upright",
+		"/main-quests/black-ops-4/blood-of-the-dead",
+		/Challenge Symbol Cipher/,
+		900 / 1200,
+	],
+	["a wide", "/main-quests/black-ops-2/origins", /Fire Puzzle Cipher Key/, 1795 / 561],
+] as const) {
+	test(`opens ${picture} image at its own shape, inside the window`, async ({ page }) => {
+		await page.goto(path, { waitUntil: "domcontentloaded" })
+		await expectHydrated(page)
+		await page.getByRole("button", { name }).first().click()
+		const dialog = page.getByRole("dialog", { name })
+		const { image } = await openedImage(dialog, dialog.locator("img"))
+		const { x, y, width, height } = await boxOf(image)
+		const window = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+
+		expect(width / height).toBeCloseTo(ratio, 1)
+		expect(x).toBeGreaterThanOrEqual(0)
+		expect(x + width).toBeLessThanOrEqual(window.width)
+		expect(y + height).toBeLessThanOrEqual(window.height)
+
+		const close = await boxOf(dialog.getByRole("button", { name: "Close" }))
+		expect(close.y).toBeGreaterThanOrEqual(0)
+		// At the picture's corner, not the corner of a wider box around it.
+		expect(close.x + close.width).toBeCloseTo(x + width, 0)
+	})
+}

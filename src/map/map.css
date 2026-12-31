@@ -56,6 +56,7 @@
 [data-slot="map-placeholder"] {
 	width: 100%;
 	height: 100%;
+	background-size: 100% 100%;
 }
 [data-slot="map-base"],
 [data-slot="map-tiles"] {
@@ -65,6 +66,10 @@
 [data-slot="map-base"] > img,
 [data-slot="map-tiles"] > img {
 	position: absolute;
+	left: 0;
+	top: 0;
+	/* `tileStyle` moves and sizes each from here. */
+	transform-origin: 0 0;
 }
 /* The same short fade as the sharper tiles, which `sharpen.ts` runs. */
 [data-slot="map-base"] > img[data-fade]:not([data-load="cached"]) {
@@ -76,9 +81,8 @@
 }
 
 /*
- * A marker, an area's name or a group. Names sit under markers on purpose, so a marker covering
- * part of a name reads as layering, not a collision. Groups sit lowest: a name over one zooms to
- * its area, which holds the group.
+ * A marker or an area's name. Names sit under markers on purpose, so a marker covering part of a
+ * name reads as layering, not a collision.
  */
 [data-slot="map-marker"] {
 	/* The share of its size it shows at. A transform, so a zoom lays nothing out again. */
@@ -99,9 +103,6 @@
 }
 [data-slot="map-marker"][data-kind="marker"] {
 	--shrink: var(--marker-scale, 1);
-}
-[data-slot="map-marker"][data-kind="group"] {
-	z-index: 1;
 }
 [data-slot="map-marker"][data-kind="area"] {
 	z-index: 2;
@@ -124,7 +125,8 @@
  * An icon between two screen pixels gets resampled and looks blurry, most of all on a 1x
  * screen. Each step from the viewport to an icon lands on a whole pixel: the layer's corner,
  * its offset, which `layerTranslate` rounds, and the marker's size and corner. During a zoom
- * `DriveMap` places markers itself, as rounding on every frame shakes them against the map.
+ * `pixel-grid.ts` places markers, as rounding on every frame shakes them against the map. It
+ * leaves them on the same whole pixels, and these rules place the ones drawn since.
  */
 @supports (left: round(1%, 1px)) {
 	[data-slot="map-stage"],

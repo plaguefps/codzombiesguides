@@ -2,13 +2,7 @@ import { cn } from "cn"
 import { Array as Arr, Data, Effect, Option, Predicate, Schema, String as Str } from "effect"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
-import {
-	Autocomplete,
-	Dialog,
-	VirtualList,
-	VirtualListScrollTarget,
-	VirtualListScrollTo,
-} from "effect/ui/kit"
+import { Autocomplete, Dialog, VirtualList, VirtualListScrollTo } from "effect/ui/kit"
 import {
 	ArrowDown,
 	ArrowUp,
@@ -24,6 +18,7 @@ import { Icon } from "@/components/icons/icon"
 import { Shortcut } from "@/components/shortcut"
 import { Input } from "@/components/ui/input"
 import { AppRoute } from "@/routes"
+import { scrollToResult } from "@/search/scroll-to-result"
 
 export const SearchItem = Schema.Struct({
 	value: Schema.String,
@@ -84,9 +79,6 @@ const keyOf = Row.$match({
 })
 
 const SM = "(min-width: 40rem)"
-
-// The list's padding, kept clear around a result the keys bring into view, as `scroll-padding` would.
-const EDGE = 8
 
 // The rows' heights in pixels, as their classes draw them. A result is taller below `sm`.
 const sizeOf = (wide: boolean) =>
@@ -162,23 +154,14 @@ const SearchResults = Html.component({
 			if (href === null || !reveal)
 				return highlighted.emit(highlightedResult($.model.results, href))
 
-			// The first result brings its group's label too. Others keep the padding clear on the side they come from.
-			const target =
-				index === 0
-					? VirtualListScrollTarget.Offset({ offset: 0 })
-					: VirtualListScrollTarget.Key({
-							key: href,
-							offset: index > $.model.highlighted ? EDGE : -EDGE,
-						})
-
 			return highlighted
 				.evolve({
-					scroll: {
-						target,
-						align: "nearest",
-						behavior: "instant",
-						id: Number($.model.scroll?.id ?? 0) + 1,
-					},
+					scroll: scrollToResult({
+						key: href,
+						index,
+						from: $.model.highlighted,
+						last: $.model.scroll,
+					}),
 				})
 				.emit(highlightedResult($.model.results, href))
 		},
