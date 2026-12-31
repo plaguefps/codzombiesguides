@@ -297,9 +297,11 @@ test.describe("in a narrow window", () => {
 					const over = layer.getBoundingClientRect()
 					const under = picture?.getBoundingClientRect() ?? new DOMRect()
 
-					const isOver = (["left", "top", "right", "bottom"] as const).every(
-						side => Math.abs(over[side] - under[side]) < 1.5,
-					)
+					const isOver =
+						Math.abs(over.left - under.left) < 1.5 &&
+						Math.abs(over.top - under.top) < 1.5 &&
+						Math.abs(over.right - under.right) < 1.5 &&
+						Math.abs(over.bottom - under.bottom) < 1.5
 
 					if (!isOver) names.push(picture?.alt ?? "No picture")
 				}
