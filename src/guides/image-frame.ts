@@ -28,6 +28,10 @@ export const heldPlace = (image: GuideImage) => {
 export const noTallerThan = (image: GuideImage, maxHeight: string) =>
 	`${heldPlace(image)};max-width:calc(${maxHeight} * ${ratioOf(image)})`
 
+/** The width of an image drawn as large as fits in `maxWidth` and `maxHeight`. */
+export const widestIn = (image: GuideImage, maxWidth: string, maxHeight: string) =>
+	`width:min(${maxWidth}, ${maxHeight} * ${ratioOf(image)})`
+
 /** The tallest frame a carousel takes, so one upright picture doesn't stretch the rest of the row. */
 const TALLEST_FRAME = 4 / 3
 

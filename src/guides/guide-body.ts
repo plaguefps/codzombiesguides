@@ -3,23 +3,23 @@ import type { Drawn } from "@/types/ui"
 import type { Scope } from "effect"
 import type { Html as HtmlTypes } from "effect/ui/html"
 import { cn } from "cn"
-import { Array as Arr, Schema } from "effect"
+import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html, Markdown } from "effect/ui/html"
 import { DialogTrigger } from "effect/ui/kit"
-import { FeaturedImage, type FeaturedImageOptions } from "@/components/featured-image"
+import { FeaturedImage } from "@/components/featured-image"
 import { Dialog } from "@/components/ui/dialog"
 import { guides } from "@/guides/guide-query"
-import { noTallerThan, sizeOf } from "@/guides/image-frame"
+import { heldPlace, noTallerThan, sizeOf, widestIn } from "@/guides/image-frame"
 import { inlineIslands } from "@/guides/inline-islands"
 import * as Lazy from "@/guides/lazy-islands"
 import { proseViews } from "@/guides/prose"
 import { WithTips } from "@/guides/tips"
 import { GuideIslands } from "@/guides/vocabulary"
 import { YouTubeEmbed } from "@/guides/youtube-embed"
+import { opensViewer, ViewerClose, ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
 import { getYouTubeVideoId } from "@/utils/format"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
-import { variantWebPath } from "@/utils/images/image-variant-paths"
 import richStyles from "@/styles/rich-text.module.css"
 
 const Message = UiSchema.TaggedEnum({
@@ -47,14 +47,6 @@ const imageOptions = (image: GuideImage) => ({
 	variants: getGuideImageVariants(image.src, image.width),
 	sizes: "(max-width: 828px) 100vw, 1200px",
 })
-
-/** The full file, or on small screens the variant that still covers them. */
-const expandedSources = ({ src, width }: GuideImage): FeaturedImageOptions["sources"] => [
-	...(Arr.contains(getGuideImageVariants(src, width)?.widths ?? [], 1200)
-		? [{ media: "(max-width: 1200px)", srcSet: variantWebPath(src, 1200) }]
-		: []),
-	{ srcSet: src },
-]
 
 const placeholder = <M>(h: HtmlTypes.H<M>) => ({
 	fallback: ({ _tag }: { readonly _tag: string }): Drawn<M> =>
@@ -102,8 +94,7 @@ export const GuideBody = Html.component({
 							DialogTrigger(h, {
 								element: h.button
 									.id(id)
-									// The viewer would be no larger than the image on a phone.
-									.class(cn("pointer-events-none relative z-20 w-full sm:pointer-events-auto"))
+									.class(cn("relative z-20 w-full", opensViewer))
 									// The prose styles skip what is inside a slot, so the caption keeps its own color.
 									.attr("data-slot", "dialog-trigger"),
 								props: { open: isOpen && opened?.id === id, popupId: VIEWER },
@@ -115,7 +106,7 @@ export const GuideBody = Html.component({
 									style: noTallerThan(image, "45rem"),
 									caption: image.caption,
 									alt: image.alt ?? image.caption ?? "",
-									class: cn("h-auto cursor-default rounded-lg sm:cursor-zoom-in"),
+									class: cn("h-auto cursor-zoom-in rounded-lg"),
 								}),
 							),
 						)
@@ -178,22 +169,32 @@ export const GuideBody = Html.component({
 					onToggle: isOpen => Message.Toggled({ isOpen }),
 					title: label,
 					hideTitle: true,
+					description: ZOOM_HELP,
+					hideDescription: true,
 					hideClose: true,
-					class: cn("border-none bg-transparent p-0 ring-0 sm:max-w-[calc(80%)]"),
-					content:
-						opened !== null &&
+					// As wide as the image in it, with room above for the button that closes it.
+					class: cn("w-fit max-w-none border-none bg-transparent p-0 ring-0 sm:max-w-none"),
+					content: opened !== null && [
 						h.button
-							.attrs({ type: "button", "aria-label": "Close" })
-							.on("click", Message.Toggled({ isOpen: false }))
+							.class(cn("rounded-lg"))
+							.attrs({
+								type: "button",
+								"aria-label": "Zoom image",
+								style: widestIn(opened.image, "min(100vw - 4rem, 80rem)", "(100dvh - 6rem)"),
+							})
 							.children(
-								FeaturedImage(h, {
-									...imageOptions(opened.image),
-									style: noTallerThan(opened.image, "(100dvh - 6rem)"),
+								// The full file, requested only once the reader opens the image.
+								ZoomableImage(h, {
+									isShown: isOpen,
+									image: opened.image.src,
+									...sizeOf(opened.image),
+									style: heldPlace(opened.image),
 									alt: opened.image.alt ?? "",
-									sources: expandedSources(opened.image),
-									class: cn("h-auto cursor-zoom-out rounded-lg"),
+									class: cn("h-auto rounded-lg"),
 								}),
 							),
+						ViewerClose(h, Message.Toggled({ isOpen: false })),
+					],
 				}),
 			)
 		})

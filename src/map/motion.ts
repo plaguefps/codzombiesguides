@@ -63,9 +63,6 @@ export const DOUBLE_TAP_PX = 40
 
 const CENTER = { dx: 0, dy: 0 }
 
-// Pixels per wheel delta, by `deltaMode`: pixels, lines, pages.
-const WHEEL_UNIT_PX = [1, 16, 400]
-
 const pan = (dx: number, dy: number) => (from: MapView, frame: Frame) =>
 	dragBy(from, { dx, dy }, frame)
 
@@ -125,13 +122,6 @@ export const flingVelocity = (
 	const dt = last.t - first.t
 
 	return { vx: (last.x - first.x) / dt, vy: (last.y - first.y) / dt }
-}
-
-/** Converts a wheel event's delta into a zoom-level delta. Trackpad pinches arrive with `ctrlKey`. */
-export const wheelDeltaZoom = (deltaY: number, deltaMode: number, ctrlKey: boolean): number => {
-	const rate = ctrlKey ? 0.01 : 0.002
-
-	return -deltaY * (WHEEL_UNIT_PX[deltaMode] ?? 1) * rate
 }
 
 /** Whether a second tap lands close enough in time and space to count as a double tap. */
