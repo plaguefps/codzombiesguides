@@ -33,7 +33,10 @@ export const FacingButton = <M>(
 			h.span.class(cn("text-xs font-semibold text-foreground")).children(label),
 			h.span
 				.class(
-					cn("text-xs capitalize", front ? "font-medium text-primary" : "text-muted-foreground"),
+					cn(
+						"text-xs capitalize",
+						front ? "font-medium text-brand-800 dark:text-primary" : "text-muted-foreground",
+					),
 				)
 				.children(facing),
 		)

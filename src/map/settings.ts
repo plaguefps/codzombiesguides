@@ -8,8 +8,6 @@ export const MapSettings = Schema.Struct({
 	iconSize: Schema.Finite,
 	/** The opacity of the marker icons, from 0 to 1. */
 	opacity: Schema.Finite,
-	/** Whether markers that would overlap show as one button with a count. */
-	groupMarkers: Schema.Boolean,
 	disableZoomAnimation: Schema.Boolean,
 	/** Whether the map jumps to a marker that opens instead of gliding there. */
 	disableFlyToAnimation: Schema.Boolean,
@@ -25,15 +23,15 @@ export const SettingsTab = Schema.Literals(["Markers", "Animations", "Controls"]
 export type SettingsTab = typeof SettingsTab.Type
 
 /** What the map shows while the panel is open: the marker settings change it before they're saved. */
-export const previewOf = (
-	saved: MapSettings,
-	{ iconSize, opacity, groupMarkers }: MapSettings,
-): MapSettings => ({ ...saved, iconSize, opacity, groupMarkers })
+export const previewOf = (saved: MapSettings, { iconSize, opacity }: MapSettings): MapSettings => ({
+	...saved,
+	iconSize,
+	opacity,
+})
 
 export const DEFAULT_SETTINGS: MapSettings = {
 	iconSize: 32,
 	opacity: 1,
-	groupMarkers: false,
 	disableZoomAnimation: false,
 	disableFlyToAnimation: false,
 	disablePopupAnimation: false,
@@ -46,11 +44,7 @@ const withDefault = (value: boolean) =>
 /** The shape readers' browsers already hold. A field added to it needs a default. */
 export const StoredMapSettings = Schema.Struct({
 	_version: Schema.Literal(1).pipe(Schema.withDecodingDefaultKey(Effect.succeed(1 as const))),
-	markers: Schema.Struct({
-		iconSize: Schema.Finite,
-		opacity: Schema.Finite,
-		group: withDefault(DEFAULT_SETTINGS.groupMarkers),
-	}),
+	markers: Schema.Struct({ iconSize: Schema.Finite, opacity: Schema.Finite }),
 	popups: Schema.Struct({ disableAnimations: Schema.Boolean }),
 	general: Schema.Struct({
 		disableZoomAnimation: Schema.Boolean,
@@ -64,7 +58,6 @@ export const StoredMapSettings = Schema.Struct({
 			decode: ({ markers, popups, general }) => ({
 				iconSize: markers.iconSize,
 				opacity: markers.opacity,
-				groupMarkers: markers.group,
 				disableZoomAnimation: general.disableZoomAnimation,
 				disableFlyToAnimation: general.disableFlyToAnimation,
 				disablePopupAnimation: popups.disableAnimations,
@@ -72,11 +65,7 @@ export const StoredMapSettings = Schema.Struct({
 			}),
 			encode: settings => ({
 				_version: 1 as const,
-				markers: {
-					iconSize: settings.iconSize,
-					opacity: settings.opacity,
-					group: settings.groupMarkers,
-				},
+				markers: { iconSize: settings.iconSize, opacity: settings.opacity },
 				popups: { disableAnimations: settings.disablePopupAnimation },
 				general: {
 					disableZoomAnimation: settings.disableZoomAnimation,

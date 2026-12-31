@@ -117,7 +117,7 @@ export const MobileMenu = Html.component({
 												.class(cn("flex items-center justify-between gap-3"))
 												.children(
 													Socials(h),
-													ThemeToggle(h, { props: { hotkey: false, class: cn("p-0") } }),
+													ThemeToggle(h, { props: { inMenu: true, class: cn("p-0") } }),
 												),
 										),
 								),

@@ -62,10 +62,7 @@ describe("generateImagePaths", () => {
 		)
 
 		mkdirSync(join(root, "public", "content"), { recursive: true })
-		writeFileSync(
-			join(root, "public", "content", "x.png"),
-			Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-		)
+		await writeWebp(join(root, "public", "content", "x.webp"), 100)
 
 		mkdirSync(join(root, "src", "types", "generated"), { recursive: true })
 		process.chdir(root)
@@ -100,7 +97,7 @@ describe("generateImagePaths", () => {
 		rmSync(root, { recursive: true, force: true })
 	})
 
-	test("excludes variant suffix files from ImagePaths and records actual base widths", async () => {
+	test("excludes variant suffix files from ImagePaths and records actual sizes", async () => {
 		const root = mkdtempSync(join(tmpdir(), "codz-pub-"))
 		mkdirSync(join(root, "public", "maps"), { recursive: true })
 		await writeWebp(join(root, "public", "maps", "big.webp"), 1917)
@@ -109,6 +106,7 @@ describe("generateImagePaths", () => {
 		mkdirSync(join(root, "public", "content", "map"), { recursive: true })
 		await writeWebp(join(root, "public", "content", "map", "shot.webp"), 1773)
 		await writeWebp(join(root, "public", "content", "map", "shot-1200.webp"), 1200)
+		await writeWebp(join(root, "public", "content", "map", "small.webp"), 640)
 		mkdirSync(join(root, "src", "types", "generated"), { recursive: true })
 		process.chdir(root)
 
@@ -129,13 +127,15 @@ describe("generateImagePaths", () => {
 		expect(variantsOut).toContain("'/maps/big.webp': { sourceWidth: 1917, widths: [384, 1200] }")
 		expect(variantsOut).not.toContain("/content/")
 
-		const contentWidthsOut = readFileSync(
-			join(root, "src", "types", "generated", "content-image-widths.gen.ts"),
+		const contentSizesOut = readFileSync(
+			join(root, "src", "types", "generated", "content-image-sizes.gen.ts"),
 			"utf-8",
 		)
 
-		expect(contentWidthsOut).toContain("'/content/map/shot.webp': 1773")
-		expect(contentWidthsOut).not.toContain("/maps/")
+		expect(contentSizesOut).toContain("'/content/map/shot.webp': [1773, 100]")
+		expect(contentSizesOut).toContain("'/content/map/small.webp': [640, 100]")
+		expect(contentSizesOut).not.toContain("shot-1200")
+		expect(contentSizesOut).not.toContain("/maps/")
 
 		process.chdir(prevCwd)
 		rmSync(root, { recursive: true, force: true })

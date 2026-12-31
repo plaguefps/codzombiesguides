@@ -1,8 +1,9 @@
 import type { Html as HtmlTypes } from "effect/ui/html"
 import { cn } from "cn"
-import { Schema } from "effect"
-import { Component, UiSchema, View } from "effect/ui"
-import { Html, HtmlCommand, HtmlHead } from "effect/ui/html"
+import { Schema, Stream } from "effect"
+import { Component, Mount, UiSchema, View } from "effect/ui"
+import { Html, HtmlCommand, HtmlHead, HtmlMount, HtmlSubscription } from "effect/ui/html"
+import { TOUCH } from "@/utils/constants"
 
 const PLAYER = "https://www.youtube-nocookie.com"
 
@@ -10,7 +11,22 @@ const GOOGLE = "https://www.google.com"
 
 const Player = Html.ref("Player", "iframe")
 
-const Message = UiSchema.TaggedEnum({ PointedAt: {}, PressedPlay: {} })
+export const Message = UiSchema.TaggedEnum({ PointedAt: {}, CameNear: {}, PressedPlay: {} })
+
+/** Tells once that a touch screen is about to show the video. */
+export const NearOnTouch = Mount.makeStream("NearOnTouch", {}, (node: HTMLElement) =>
+	Stream.unwrap(
+		HtmlSubscription.MediaQueries.useSync(media =>
+			media.matches(TOUCH) === true
+				? HtmlMount.onScreen(node, { rootMargin: "100% 0px" }).pipe(
+						Stream.filter(isNear => isNear),
+						Stream.take(1),
+						Stream.map(() => Message.CameNear()),
+					)
+				: Stream.empty,
+		),
+	),
+)
 
 const PlayButton = <M>(h: HtmlTypes.H<M>) =>
 	h.svg
@@ -28,7 +44,11 @@ const PlayButton = <M>(h: HtmlTypes.H<M>) =>
 			h.path.attrs({ fill: "#fff", d: "M45 24 27 14v20" }),
 		)
 
-/** A video's thumbnail, which turns into YouTube's player when pressed. Nothing of YouTube's runs before that. */
+/**
+ * A video's thumbnail, which turns into YouTube's player when pressed. With a mouse or keys, nothing of
+ * YouTube's runs before that. Phones play sound only for a tap on the player itself, so on a touch screen
+ * the player is there before the tap: it loads as the video comes near, which in most guides is the end.
+ */
 export const YouTubeEmbed = Html.component({
 	name: "YouTubeEmbed",
 	props: Schema.Struct({
@@ -36,7 +56,7 @@ export const YouTubeEmbed = Html.component({
 		title: Schema.optional(Schema.String),
 		start: Schema.optional(Schema.Finite),
 	}),
-	model: Schema.Literals(["idle", "near", "playing"]),
+	model: Schema.Literals(["idle", "near", "tappable", "playing"]),
 	message: Message,
 	restore: false,
 }).make({
@@ -44,6 +64,7 @@ export const YouTubeEmbed = Html.component({
 	update: {
 		// Pointer hover or keyboard focus over the video warms connections before Play is pressed.
 		PointedAt: $ => ($.model === "idle" ? "near" : $.model),
+		CameNear: $ => ($.model === "playing" ? $.model : "tappable"),
 		PressedPlay: $ => $.set("playing").run(HtmlCommand.focus(Player, () => Component.noop)),
 	},
 	head: ({ model }) =>
@@ -59,21 +80,25 @@ export const YouTubeEmbed = Html.component({
 		const id = encodeURIComponent(h.props.id)
 		const label = h.props.title ?? "Video Guide"
 
-		const start =
-			h.props.start !== undefined && h.props.start > 0 ? `&start=${Math.floor(h.props.start)}` : ""
+		const query = new URLSearchParams({
+			...(stage === "playing" && { autoplay: "1" }),
+			...(h.props.start !== undefined &&
+				h.props.start > 0 && { start: String(Math.floor(h.props.start)) }),
+		})
 
 		return h.div
 			.class(
 				cn("not-typeset relative aspect-video overflow-hidden rounded-lg bg-black contain-content"),
 			)
 			.on("pointerenter", Message.PointedAt())
+			.onMount(NearOnTouch())
 			.children(
-				stage === "playing"
+				stage === "playing" || stage === "tappable"
 					? h.iframe
 							.ref(Player)
 							.class(cn("absolute inset-0 size-full"))
 							.attrs({
-								src: `${PLAYER}/embed/${id}?autoplay=1${start}`,
+								src: `${PLAYER}/embed/${id}${query.size > 0 ? `?${query}` : ""}`,
 								title: label,
 								allow:
 									"accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share",

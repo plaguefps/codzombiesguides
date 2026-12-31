@@ -32,6 +32,42 @@ test("opens a map's marker whose whole name was typed", async ({ page }) => {
 test.describe("on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
+	test("holds the keyboard open from the tap until the search has loaded", async ({ page }) => {
+		const code = Promise.withResolvers<void>()
+
+		await page.route(/search-popup/, async route => {
+			await code.promise
+			await route.continue()
+		})
+
+		await page.goto("/")
+		await expectHydrated(page)
+		await page.getByRole("button", { name: /^Search/ }).tap()
+
+		// A phone's keyboard shows for as long as some field has the focus.
+		const focused = page.locator("input:focus")
+		await expect(focused).toHaveAttribute("aria-hidden", "true")
+		const stand = await focused.elementHandle()
+
+		code.resolve()
+		await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused()
+		expect(await stand?.evaluate(input => input.isConnected)).toBe(false)
+
+		// Once loaded too, a field has the focus before the tap is over.
+		await page.keyboard.press("Escape")
+		await expect(page.getByRole("dialog")).toHaveCount(0)
+
+		await page.evaluate(() =>
+			window.addEventListener("click", () => {
+				document.body.dataset.focused = document.activeElement?.tagName ?? ""
+			}),
+		)
+
+		await page.getByRole("button", { name: /^Search/ }).tap()
+		await expect(page.locator("body")).toHaveAttribute("data-focused", "INPUT")
+		await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused()
+	})
+
 	test("opens the tapped one of two results with the same title", async ({ page }) => {
 		await page.goto("/")
 		await expectHydrated(page)

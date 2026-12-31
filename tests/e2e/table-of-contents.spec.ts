@@ -19,3 +19,24 @@ test("opens the phone's table of contents on the section being read", async ({ p
 
 	await expect(panel.locator('[aria-current="location"]')).toBeInViewport({ ratio: 1 })
 })
+
+test("lands on the section picked from the phone's table of contents", async ({ page }) => {
+	await page.goto("/main-quests/black-ops-4/dead-of-the-night")
+	await expectHydrated(page)
+	// Older iPhones lack scroll anchoring, which hides anything that moves the page after the jump.
+	await page.addStyleTag({ content: "* { overflow-anchor: none !important }" })
+
+	const bar = page.locator('button:has([role="progressbar"])')
+	const panel = page.locator("#guide-contents-panel")
+
+	await bar.click()
+	await panel.getByRole("link", { name: "Wine Cellar" }).click()
+	await expect(panel).toBeHidden()
+
+	const heading = page.getByRole("heading", { name: "Wine Cellar" })
+	const top = (await heading.boundingBox())?.y ?? 0
+	const barBox = await bar.boundingBox()
+
+	expect(top).toBeGreaterThanOrEqual((barBox?.y ?? 0) + (barBox?.height ?? 0))
+	expect(top).toBeLessThan(200)
+})

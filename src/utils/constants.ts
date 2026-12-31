@@ -27,7 +27,13 @@ export const LIST_PAGE_CACHE_HEADERS = {
 /** From address for newsletter confirmation mail and content broadcasts. */
 export const NEWSLETTER_FROM_ADDRESS = "COD Zombies Guides <support@codzombiesguides.com>"
 
+/** The AdSense account, which `src/ads.ts` loads ads for. `public/ads.txt` names it too. */
+export const ADSENSE_ACCOUNT = "ca-pub-2572200153117332"
+
 export const REDUCED_MOTION = "(prefers-reduced-motion: reduce)"
+
+/** A screen whose main pointer is a finger. */
+export const TOUCH = "(pointer: coarse)"
 
 export const DATE_OPTIONS: Intl.DateTimeFormatOptions = {
 	year: "numeric",
