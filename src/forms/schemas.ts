@@ -32,14 +32,14 @@ const OptionalEmailSchema = Schema.optional(
 )
 
 /**
- * A path on this site. Two slashes, or a slash and a backslash, would lead to another host. Without
- * spaces, control characters or angle brackets it can't end the link it is put in.
+ * A path on this site. Two slashes would lead to another host. Without spaces, control characters,
+ * angle brackets or backslashes, which browsers read as slashes, it can't end the link it is put in.
  */
 export const SitePath = Schema.String.pipe(
 	Schema.check(
 		// The longest address the site makes, a map with every marker hidden, has about 1,700 characters.
 		Schema.isMaxLength(4096),
-		Schema.isPattern(/^\/(?![/\\])[^\s\p{Cc}<>]*$/u),
+		Schema.isPattern(/^\/(?!\/)[^\s\p{Cc}<>\\]*$/u),
 	),
 )
 

@@ -103,6 +103,32 @@ it.effect("sends the chosen images with the feedback", () => {
 	)
 })
 
+it.effect("says when an image can't be read any more", () => {
+	const sent: Array<TFeedbackPayload> = []
+
+	return onPage(
+		Effect.gen(function* () {
+			const image = png("1.png")
+			const { images } = yield* add(image)
+
+			vi.spyOn(image, "stream").mockReturnValue(
+				new ReadableStream({
+					start: controller =>
+						controller.error(new DOMException("The file was moved", "NotReadableError")),
+				}),
+			)
+
+			const result = yield* SendForm.make({
+				submission: submission(Arr.map(images, ({ url }) => url)),
+			}).effect
+
+			expect(result).toEqual({ success: false, message: imageProblems.unreadable })
+			expect(sent).toEqual([])
+		}),
+		sent,
+	)
+})
+
 it.effect("adds only small images, up to the limit, and says why it left others out", () =>
 	onPage(
 		Effect.gen(function* () {

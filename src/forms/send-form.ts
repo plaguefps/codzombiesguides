@@ -3,6 +3,7 @@ import { FetchHttpClient } from "effect/http"
 import { RpcClient } from "effect/rpc"
 import { Command, Router, UiSchema } from "effect/ui"
 import { ChosenImages, chosenImagesLayer } from "@/forms/chosen-images"
+import { imageProblems } from "@/forms/images"
 import { FormResult, FORMS_PATH, FormsRpcs, formsSerializationLayer } from "@/forms/rpc"
 import { ContactFormSchema, FeedbackFormSchema, NewsletterFormSchema } from "@/forms/schemas"
 
@@ -40,6 +41,10 @@ export const sendFormLayer = SendForm.toLayer(
 				Feedback: ({ _tag, images: urls, ...form }) =>
 					Effect.flatMap(chosen.bytesOf(urls), images =>
 						forms.Feedback({ ...form, images, page: Option.some(currentPage()) }),
+					).pipe(
+						Effect.catchTag("FileReadError", () =>
+							Effect.succeed({ success: false, message: imageProblems.unreadable }),
+						),
 					),
 				Contact: ({ _tag, ...payload }) => forms.Contact(payload),
 				Subscribe: ({ _tag, ...payload }) => forms.Subscribe(payload),

@@ -3,7 +3,8 @@ import { Array as Arr, Option, Schema } from "effect"
 /** The most images one feedback takes. */
 export const MAX_IMAGES = 3
 
-const MAX_IMAGE_MEGABYTES = 8
+/** The Worker holds up to four copies of the images while it reads a form, in 128 MB of memory. */
+const MAX_IMAGE_MEGABYTES = 5
 
 export const MAX_IMAGE_BYTES = MAX_IMAGE_MEGABYTES * 1024 * 1024
 
@@ -51,6 +52,7 @@ export const imageTypeOf = (bytes: Uint8Array): Option.Option<ImageType> =>
 export const imageProblems = {
 	tooMany: `You can add up to ${MAX_IMAGES} images.`,
 	tooLarge: `Images can be up to ${MAX_IMAGE_MEGABYTES} MB each.`,
+	unreadable: "We couldn't read one of your images. Please remove it and add it again.",
 	notAnImage: "Only PNG, JPEG, WebP and GIF images can be added.",
 }
 

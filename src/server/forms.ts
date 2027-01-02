@@ -12,7 +12,7 @@ import {
 	Schema,
 } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { RpcServer } from "effect/rpc"
+import { RpcSerialization, RpcServer } from "effect/rpc"
 import { imageTypeOf } from "@/forms/images"
 import { FORMS_PATH, FormsRpcs, formsSerializationLayer, MAX_FORM_BYTES } from "@/forms/rpc"
 import { SitePath } from "@/forms/schemas"
@@ -194,9 +194,36 @@ const guardForms = HttpRouter.middleware(app =>
 	}),
 ).layer
 
+/** Takes one form per request, as a page sends them. The format has room for thousands, all run at once. */
+const oneFormLayer = Layer.effect(
+	RpcSerialization.RpcSerialization,
+	RpcSerialization.RpcSerialization.pipe(
+		Effect.map(serialization =>
+			RpcSerialization.RpcSerialization.of({
+				...serialization,
+				makeUnsafe: options => {
+					const parser = serialization.makeUnsafe(options)
+
+					return {
+						...parser,
+						decode: data => {
+							const messages = parser.decode(data)
+
+							// The server answers what a parser throws as an error of the whole request.
+							if (messages.length > 1) throw new Error("A request takes one form")
+
+							return messages
+						},
+					}
+				},
+			}),
+		),
+	),
+).pipe(Layer.provide(formsSerializationLayer))
+
 /** The procedures behind the site's forms, for pages of this site only. */
 export const FormRoutes = RpcServer.layerHttp({
 	group: FormsRpcs,
 	path: FORMS_PATH,
 	protocol: "http",
-}).pipe(Layer.provide([FormsHandlers, formsSerializationLayer, guardForms]))
+}).pipe(Layer.provide([FormsHandlers, oneFormLayer, guardForms]))

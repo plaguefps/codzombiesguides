@@ -123,7 +123,7 @@ export const GuideFeedback = Html.component({
 							.id(PASSAGE_BUTTON)
 							.style({ left: `${passage.x}px`, top: `${passage.y}px` })
 							// Taking the focus on a press would drop the selection.
-							.on("mousedown", () => undefined, { preventDefault: true })
+							.on("mousedown", () => undefined, { preventDefault: "always" })
 							.on("pointerenter", PassageMessage.Approached()),
 						{
 							open: isOpen && triggerId === PASSAGE_BUTTON,

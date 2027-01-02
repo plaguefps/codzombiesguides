@@ -140,6 +140,8 @@ const makeIssueTracker = Effect.gen(function* () {
 		return true
 	})
 
+	const storage = httpClient.pipe(HttpClient.filterStatusOk, HttpClient.withScope)
+
 	const uploadImage = Effect.fn("IssueTracker.uploadImage")(
 		function* ({ contentType, bytes }: FeedbackImage, filename: string) {
 			const { fileUpload } = yield* client.FileUpload({
@@ -158,7 +160,9 @@ const makeIssueTracker = Effect.gen(function* () {
 				HttpClientRequest.bodyUint8Array(bytes, contentType),
 				HttpClientRequest.setHeader("Cache-Control", "public, max-age=31536000"),
 				HttpClientRequest.setHeaders(Arr.map(headers, ({ key, value }) => [key, value] as const)),
-				HttpClient.filterStatusOk(httpClient).execute,
+				storage.execute,
+				// Closes the response, which nobody reads.
+				Effect.scoped,
 				// The storage takes the headers it named, and has no use for our trace.
 				Effect.provideService(HttpClient.TracerPropagationEnabled, false),
 			)
