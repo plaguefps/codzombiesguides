@@ -1,5 +1,5 @@
 import type { TFeedbackPayload } from "@/forms/schemas"
-import { Effect, Layer, Schema, String as Str } from "effect"
+import { Effect, Layer, Option, Schema, String as Str } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http"
 import { RpcClient } from "effect/rpc"
 import { afterAll, beforeEach, describe, expect, test } from "vite-plus/test"
@@ -45,7 +45,11 @@ beforeEach(() => {
 	descriptions.length = 0
 })
 
-const feedback = { title: "Feedback Form Submission", feedback: "The marker is wrong." }
+const feedback = {
+	title: "Feedback Form Submission",
+	feedback: "The marker is wrong.",
+	page: Option.none<string>(),
+}
 
 /** Sends feedback as a page does. */
 const send = async (payload: TFeedbackPayload, headers: Record<string, string> = {}) => {
@@ -89,9 +93,9 @@ describe("feedback", () => {
 	test("files the page it was sent from under this site's own address", async () => {
 		const page = "/maps/terminus?exclude=perk&exclude=door#attic"
 
-		expect(await send({ ...feedback, page }, { "x-forwarded-host": "evil.example" })).toEqual(
-			accepted,
-		)
+		expect(
+			await send({ ...feedback, page: Option.some(page) }, { "x-forwarded-host": "evil.example" }),
+		).toEqual(accepted)
 		expect(descriptions).toEqual([
 			`The marker is wrong.\n\n---\nPage: <https://example.com${page}>`,
 		])
@@ -113,7 +117,7 @@ describe("feedback", () => {
 		["nothing", ""],
 		["more than 4,096 characters", `/${Str.repeat(4096)("a")}`],
 	])("files feedback without its page when that is %s", async (_, page) => {
-		expect(await send({ ...feedback, page })).toEqual(accepted)
+		expect(await send({ ...feedback, page: Option.some(page) })).toEqual(accepted)
 		expect(descriptions).toEqual(["The marker is wrong."])
 	})
 

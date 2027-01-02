@@ -22,16 +22,16 @@ const PagePath = Schema.String.pipe(
 	),
 )
 
-const decodePagePath = Schema.decodeUnknownOption(PagePath)
+const decodePagePath = Schema.decodeOption(PagePath)
 
 export const submitFeedback = Effect.fnUntraced(function* (
 	{ page, ...form }: TFeedbackPayload,
 	origin: string,
 ) {
 	const issueTracker = yield* IssueTracker
-	const path = decodePagePath(page)
+	const path = Option.flatMap(page, decodePagePath)
 
-	if (page !== undefined && Option.isNone(path))
+	if (Option.isSome(page) && Option.isNone(path))
 		yield* Effect.logWarning("Left a bad page path out of feedback")
 
 	yield* issueTracker.createIssue({

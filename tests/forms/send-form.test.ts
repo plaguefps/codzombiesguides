@@ -1,6 +1,6 @@
 import type { TFeedbackPayload } from "@/forms/schemas"
 import { expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Router } from "effect/ui"
 import { vi } from "vite-plus/test"
@@ -39,7 +39,7 @@ it.effect("sends feedback with the address the page has by then", () => {
 				title: "Feedback",
 				email: "",
 				feedback: "Hello",
-				page: "/maps/terminus?exclude=perk#attic",
+				page: Option.some("/maps/terminus?exclude=perk#attic"),
 			},
 		])
 	}).pipe(
