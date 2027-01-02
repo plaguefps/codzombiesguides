@@ -17,8 +17,13 @@ export class FormsRpcs extends RpcGroup.make(
 
 export const FORMS_PATH = "/api/rpc/forms"
 
+/** The largest form. No message comes near it. */
+export const MAX_FORM_BYTES = 1024 * 1024
+
 /**
  * How forms travel. The page and the Worker have to agree on it, so a page opened before this
  * changes can't send its forms until it is reloaded. New optional fields are fine.
  */
-export const formsSerializationLayer = RpcSerialization.layerSchemaBinary()
+export const formsSerializationLayer = RpcSerialization.layerSchemaBinary({
+	maxFrameSize: MAX_FORM_BYTES,
+})
