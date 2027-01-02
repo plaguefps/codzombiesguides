@@ -18,8 +18,15 @@ const emailGroup = Schema.makeFilterGroup(
 
 const RequiredEmailSchema = Schema.String.pipe(Schema.check(emailGroup))
 
+const isEmail = Schema.is(RequiredEmailSchema)
+
+/** One string, as the forms' binary format can't tell the strings of a union apart. */
 const OptionalEmailSchema = Schema.optional(
-	Schema.Union([Schema.Literal(""), Schema.Undefined, RequiredEmailSchema]),
+	Schema.String.pipe(
+		Schema.check(
+			Schema.makeFilter(email => email === "" || isEmail(email) || "Please enter a valid email."),
+		),
+	),
 )
 
 export const FeedbackFormSchema = Schema.Struct({
@@ -28,6 +35,12 @@ export const FeedbackFormSchema = Schema.Struct({
 	feedback: Schema.NonEmptyString.annotate({
 		message: "Feedback is required.",
 	}),
+})
+
+export const FeedbackPayload = Schema.Struct({
+	...FeedbackFormSchema.fields,
+	/** The path, query and hash of the page it was sent from. Any text passes, as the server leaves a bad path out rather than lose the feedback. */
+	page: Schema.OptionFromOptionalKey(Schema.String),
 })
 
 export const NewsletterFormSchema = Schema.Struct({
@@ -44,4 +57,4 @@ export const ContactFormSchema = Schema.Struct({
 	}),
 })
 
-export type TFeedbackForm = typeof FeedbackFormSchema.Type
+export type TFeedbackPayload = typeof FeedbackPayload.Type

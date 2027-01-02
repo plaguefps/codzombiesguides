@@ -1,5 +1,5 @@
-import type { TFeedbackForm } from "@/forms/schemas"
-import { Config, Context, Effect, Layer, Redacted, Schema, Predicate } from "effect"
+import type { FeedbackFormSchema } from "@/forms/schemas"
+import { Array as Arr, Config, Context, Effect, Layer, Option, Redacted, Schema } from "effect"
 import { GraphQL, GraphQLClient, GraphQLGroup, GraphQLProtocol } from "effect/graphql"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 
@@ -10,8 +10,13 @@ export class CreateIssueError extends Schema.TaggedError<
 	cause: Schema.Defect(),
 }) {}
 
+export type Feedback = typeof FeedbackFormSchema.Type & {
+	/** The page it was sent from. */
+	readonly page: Option.Option<URL>
+}
+
 export interface IssueTrackerService {
-	readonly createIssue: (data: TFeedbackForm) => Effect.Effect<boolean, CreateIssueError>
+	readonly createIssue: (data: Feedback) => Effect.Effect<boolean, CreateIssueError>
 }
 
 export class IssueTracker extends Context.Service<IssueTracker, IssueTrackerService>()(
@@ -48,6 +53,17 @@ export const IssueCreateMutation = GraphQL.mutation("IssueCreate", {
 
 export const IssueTrackerGraphQLGroup = GraphQLGroup.make(IssueCreateMutation)
 
+const describeFeedback = ({ feedback, email, page }: Feedback) => {
+	const context = [
+		...Option.match(page, { onNone: () => [], onSome: ({ href }) => [`Page: <${href}>`] }),
+		...(email === undefined || email === "" ? [] : [`Contact: ${email}`]),
+	]
+
+	return Arr.isReadonlyArrayEmpty(context)
+		? feedback
+		: `${feedback}\n\n---\n${Arr.join(context, "\n\n")}`
+}
+
 const makeIssueTracker = Effect.gen(function* () {
 	const apiKey = yield* Config.Redacted("LINEAR_API_KEY")
 	const teamId = yield* Config.NonEmptyString("LINEAR_TEAM_ID")
@@ -71,17 +87,12 @@ const makeIssueTracker = Effect.gen(function* () {
 		Effect.provide(protocolLayer),
 	)
 
-	const createIssue = Effect.fn("IssueTracker.createIssue")(function* (data: TFeedbackForm) {
-		const description =
-			Predicate.isNotNullish(data.email) && Predicate.isTruthy(data.email)
-				? `${data.feedback}\n\n---\nContact: ${data.email}`
-				: data.feedback
-
+	const createIssue = Effect.fn("IssueTracker.createIssue")(function* (data: Feedback) {
 		const response = yield* client
 			.IssueCreate({
 				input: {
 					title: data.title,
-					description,
+					description: describeFeedback(data),
 					teamId,
 					labelIds: [USER_FEEDBACK_LABEL_ID],
 				},

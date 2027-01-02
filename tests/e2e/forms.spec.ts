@@ -1,4 +1,6 @@
-import { expectHydrated } from "./helpers/ui"
+import { Option } from "effect"
+import { interceptFeedback } from "./helpers/forms"
+import { expectHydrated, expectInteractiveMapReady } from "./helpers/ui"
 import { expect, test } from "./test"
 
 test.describe("forms", () => {
@@ -49,6 +51,24 @@ test.describe("forms", () => {
 				{ exact: true },
 			),
 		).toBeVisible()
+	})
+
+	test("sends feedback with the address the page has by then", async ({ page }) => {
+		const sent = await interceptFeedback(page)
+		await page.goto("/maps/terminus")
+		await expectInteractiveMapReady(page)
+		await page.getByRole("button", { name: "Hide All Markers" }).click()
+		await expect(page).toHaveURL(/exclude=/)
+
+		await page.keyboard.press("f")
+		const dialog = page.getByRole("dialog", { name: "Feedback Submission" })
+		await dialog.getByLabel("Message").fill("The marker is wrong.")
+		await dialog.getByRole("button", { name: "Submit Feedback" }).click()
+
+		await expect(page.getByText("Feedback submitted successfully!")).toBeVisible()
+		const { pathname, search } = new URL(page.url())
+		expect(sent).toMatchObject([{ page: Option.some(`${pathname}${search}`) }])
+		await expect(dialog).toBeHidden()
 	})
 
 	test("gives focus back to the button that opened a form", async ({ page }) => {

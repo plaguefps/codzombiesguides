@@ -1,18 +1,43 @@
-import type { FormResult } from "@/forms/api"
-import type { ContactFormSchema, TFeedbackForm } from "@/forms/schemas"
-import { Config, Effect, Layer, Option, Predicate, Schedule } from "effect"
+import type { FormResult } from "@/forms/rpc"
+import type { ContactFormSchema, TFeedbackPayload } from "@/forms/schemas"
+import { ByteSize, Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { HttpApiBuilder } from "effect/http-api"
-import { FormsApi } from "@/forms/api"
+import { RpcSerialization, RpcServer } from "effect/rpc"
+import { FORMS_PATH, FormsRpcs, formsSerializationLayer, MAX_FORM_BYTES } from "@/forms/rpc"
 import { newsletterAcknowledgements, newsletterRequest, sendContactEmail } from "@/server/email"
 import { requestOrigin } from "@/server/public-origin"
 import { emailLayer } from "@/server/services/emails"
 import { issueTrackerLayer, IssueTracker } from "@/server/services/issue-tracker"
 import { newsletterTokensLayer } from "@/server/services/newsletter-tokens"
 
-export const submitFeedback = Effect.fnUntraced(function* (input: TFeedbackForm) {
+/**
+ * A path on this site. Two slashes would lead to another host. Without spaces, control characters,
+ * angle brackets or backslashes, which browsers read as slashes, it can't end the link it is put in.
+ */
+const PagePath = Schema.String.pipe(
+	Schema.check(
+		// The longest address the site makes, a map with every marker hidden, has about 1,700 characters.
+		Schema.isMaxLength(4096),
+		Schema.isPattern(/^\/(?!\/)[^\s\p{Cc}<>\\]*$/u),
+	),
+)
+
+const decodePagePath = Schema.decodeOption(PagePath)
+
+export const submitFeedback = Effect.fnUntraced(function* (
+	{ page, ...form }: TFeedbackPayload,
+	origin: string,
+) {
 	const issueTracker = yield* IssueTracker
-	yield* issueTracker.createIssue(input)
+	const path = Option.flatMap(page, decodePagePath)
+
+	if (Option.isSome(page) && Option.isNone(path))
+		yield* Effect.logWarning("Left a bad page path out of feedback")
+
+	yield* issueTracker.createIssue({
+		...form,
+		page: Option.map(path, path => new URL(path, origin)),
+	})
 
 	return {
 		success: true,
@@ -29,8 +54,8 @@ const mocksEmail = Config.String("E2E_MOCK_EMAIL").pipe(
 	Effect.orDie,
 )
 
-const feedback = (data: TFeedbackForm): Effect.Effect<FormResult> =>
-	submitFeedback(data).pipe(
+const feedback = (data: TFeedbackPayload, origin: string): Effect.Effect<FormResult> =>
+	submitFeedback(data, origin).pipe(
 		Effect.retry({
 			while: Predicate.isTagged("CreateIssueError"),
 			times: 3,
@@ -96,16 +121,16 @@ export const newsletter = Effect.fnUntraced(function* (
 	)
 })
 
-const FormsHandlers = HttpApiBuilder.group(FormsApi, "forms", handlers =>
-	handlers.handleAll({
-		feedback: ({ payload }) => feedback(payload),
-		contact: ({ payload }) => contact(payload),
-		subscribe: ({ payload, request }) =>
-			newsletter("subscribe", payload.email, requestOrigin(request)),
-		unsubscribe: ({ payload, request }) =>
-			newsletter("unsubscribe", payload.email, requestOrigin(request)),
-	}),
-)
+const siteOrigin = Effect.map(HttpServerRequest.HttpServerRequest, requestOrigin)
+
+const FormsHandlers = RpcServer.layerHandlersHttp(FormsRpcs, {
+	Feedback: payload => Effect.flatMap(siteOrigin, origin => feedback(payload, origin)),
+	Contact: contact,
+	Subscribe: ({ email }) =>
+		Effect.flatMap(siteOrigin, origin => newsletter("subscribe", email, origin)),
+	Unsubscribe: ({ email }) =>
+		Effect.flatMap(siteOrigin, origin => newsletter("unsubscribe", email, origin)),
+})
 
 /**
  * Whether a request came from a page of this site. Browsers send `Sec-Fetch-Site`, the older ones
@@ -121,18 +146,51 @@ const isFromThisSite = ({ headers, originalUrl }: HttpServerRequest.HttpServerRe
 	return URL.parse(sender)?.origin === new URL(originalUrl).origin
 }
 
-const refuseOtherSites = HttpRouter.middleware(app =>
+/** Refuses other sites, and stops reading a form once it is too large. */
+const guardForms = HttpRouter.middleware(app =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest
 
 		return isFromThisSite(request)
-			? yield* app
+			? yield* Effect.provideService(
+					app,
+					HttpServerRequest.MaxBodySize,
+					ByteSize.bytes(MAX_FORM_BYTES),
+				)
 			: HttpServerResponse.text("Forbidden", { status: 403 })
 	}),
 ).layer
 
-/** The endpoints behind the site's forms, for pages of this site only. */
-export const FormRoutes = HttpApiBuilder.layer(FormsApi).pipe(
-	Layer.provide(FormsHandlers),
-	Layer.provide(refuseOtherSites),
-)
+/** Takes one form per request, as a page sends them. The format has room for thousands, all run at once. */
+const oneFormLayer = Layer.effect(
+	RpcSerialization.RpcSerialization,
+	RpcSerialization.RpcSerialization.pipe(
+		Effect.map(serialization =>
+			RpcSerialization.RpcSerialization.of({
+				...serialization,
+				makeUnsafe: options => {
+					const parser = serialization.makeUnsafe(options)
+
+					return {
+						...parser,
+						decode: data => {
+							const messages = parser.decode(data)
+
+							// The server answers what a parser throws as an error of the whole request.
+							if (messages.length > 1) throw new Error("A request takes one form")
+
+							return messages
+						},
+					}
+				},
+			}),
+		),
+	),
+).pipe(Layer.provide(formsSerializationLayer))
+
+/** The procedures behind the site's forms, for pages of this site only. */
+export const FormRoutes = RpcServer.layerHttp({
+	group: FormsRpcs,
+	path: FORMS_PATH,
+	protocol: "http",
+}).pipe(Layer.provide([FormsHandlers, oneFormLayer, guardForms]))

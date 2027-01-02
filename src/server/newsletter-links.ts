@@ -1,5 +1,12 @@
-import { Effect, Layer, Option, String as Str } from "effect"
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { Effect, Layer, Option, Schema, String as Str } from "effect"
+import { HttpServerResponse } from "effect/http"
+import {
+	HttpApi,
+	HttpApiBuilder,
+	HttpApiEndpoint,
+	HttpApiGroup,
+	HttpApiSchema,
+} from "effect/http-api"
 import { AppRoute } from "@/routes"
 import { subscribeEmail, unsubscribeEmail } from "@/server/email"
 import { emailLayer } from "@/server/services/emails"
@@ -55,23 +62,38 @@ const follow = Effect.fnUntraced(
 	},
 )
 
-const linkRoute = (action: keyof typeof links) =>
-	HttpRouter.add(
-		"GET",
-		`/api/newsletter/${action}`,
-		Effect.fnUntraced(function* ({ originalUrl }: HttpServerRequest.HttpServerRequest) {
-			const token = Option.fromNullOr(new URL(originalUrl).searchParams.get("token"))
+const link = {
+	query: { token: Schema.optionalKey(Schema.String) },
+	success: HttpApiSchema.Empty(302),
+}
 
-			const page = yield* token.pipe(
-				Option.filter(Str.isNonEmpty),
-				Option.match({
-					onNone: () => Effect.succeed(links[action].error("Missing Token")),
-					onSome: token => follow(action, token),
-				}),
-			)
+class NewsletterApiGroup extends HttpApiGroup.make("newsletter")
+	.add(
+		HttpApiEndpoint.get("subscribe", "/subscribe", link),
+		HttpApiEndpoint.get("unsubscribe", "/unsubscribe", link),
+	)
+	.prefix("/api/newsletter") {}
 
-			return HttpServerResponse.redirect(page)
+/** The links in the newsletter's emails. Mail apps open them, so they can't be RPCs as the forms are. */
+class NewsletterApi extends HttpApi.make("newsletter").add(NewsletterApiGroup) {}
+
+const open = (action: keyof typeof links, token: string | undefined) =>
+	Option.fromUndefinedOr(token).pipe(
+		Option.filter(Str.isNonEmpty),
+		Option.match({
+			onNone: () => Effect.succeed(links[action].error("Missing Token")),
+			onSome: token => follow(action, token),
 		}),
+		Effect.map(page => HttpServerResponse.redirect(page)),
 	)
 
-export const NewsletterLinkRoutes = Layer.merge(linkRoute("subscribe"), linkRoute("unsubscribe"))
+const NewsletterHandlers = HttpApiBuilder.group(NewsletterApi, "newsletter", handlers =>
+	handlers.handleAll({
+		subscribe: ({ query }) => open("subscribe", query.token),
+		unsubscribe: ({ query }) => open("unsubscribe", query.token),
+	}),
+)
+
+export const NewsletterLinkRoutes = HttpApiBuilder.layer(NewsletterApi).pipe(
+	Layer.provide(NewsletterHandlers),
+)

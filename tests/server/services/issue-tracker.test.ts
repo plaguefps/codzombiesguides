@@ -1,8 +1,8 @@
-import type { TFeedbackForm } from "@/forms/schemas"
-import { Effect, Predicate, Schema, Result } from "effect"
+import { Effect, Option, Predicate, Schema, Result } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { describe, expect, test } from "vite-plus/test"
 import {
+	type Feedback,
 	IssueTracker,
 	issueTrackerLayer,
 	issueTrackerLayerNoDeps,
@@ -16,12 +16,13 @@ import {
 
 const USER_FEEDBACK_LABEL_ID = "c5154d91-ffed-4d2d-afe8-1e4777a3a908"
 
-const feedbackWithoutEmail: TFeedbackForm = {
+const feedbackWithoutEmail: Feedback = {
 	title: "Map marker is in the wrong building",
 	feedback: "The mystery box on Terminus is shown in the wrong room.",
+	page: Option.none(),
 }
 
-const feedbackWithEmail: TFeedbackForm = {
+const feedbackWithEmail: Feedback = {
 	...feedbackWithoutEmail,
 	email: "reader@example.com",
 }
@@ -176,7 +177,7 @@ function createFetchStub(response: Response) {
 	return { fetch, calls }
 }
 
-function runCreateIssue(data: TFeedbackForm, fetch: typeof globalThis.fetch) {
+function runCreateIssue(data: Feedback, fetch: typeof globalThis.fetch) {
 	return Effect.gen(function* () {
 		const tracker = yield* IssueTracker
 
