@@ -1,10 +1,10 @@
-import { Layer, Schema, String as Str } from "effect"
-import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http"
+import type { TFeedbackPayload } from "@/forms/schemas"
+import { Effect, Layer, Schema, String as Str } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http"
+import { RpcClient } from "effect/rpc"
 import { afterAll, beforeEach, describe, expect, test } from "vite-plus/test"
-import { FeedbackPayload, type TFeedbackPayload } from "@/forms/schemas"
+import { FORMS_PATH, FormsRpcs, formsSerializationLayer } from "@/forms/rpc"
 import { FormRoutes } from "@/server/forms"
-
-const encodePayload = Schema.encodePromise(Schema.fromJsonString(FeedbackPayload))
 
 const decodeIssue = Schema.decodeUnknownPromise(
 	Schema.fromJsonString(
@@ -47,20 +47,40 @@ beforeEach(() => {
 
 const feedback = { title: "Feedback Form Submission", feedback: "The marker is wrong." }
 
+/** Sends feedback as a page does. */
 const send = async (payload: TFeedbackPayload, headers: Record<string, string> = {}) => {
-	const response = await handler(
-		new Request("https://example.com/api/forms/feedback", {
-			method: "POST",
-			headers: {
-				"content-type": "application/json",
-				"sec-fetch-site": "same-origin",
-				...headers,
-			},
-			body: await encodePayload(payload),
-		}),
+	let status = 0
+
+	const fetch: typeof globalThis.fetch = Object.assign(
+		async (input: RequestInfo | URL, init?: RequestInit) => {
+			const response = await handler(new Request(input, init))
+			status = response.status
+
+			return response
+		},
+		{ preconnect: () => {} },
 	)
 
-	return { status: response.status, success: response.ok && (await response.json()).success }
+	const success = await RpcClient.make(FormsRpcs).pipe(
+		Effect.flatMap(forms => forms.Feedback(payload)),
+		Effect.map(result => result.success),
+		Effect.catchTag("RpcClientError", () => Effect.succeed(false)),
+		Effect.scoped,
+		Effect.provide(
+			RpcClient.layerProtocolHttp({
+				url: `https://example.com${FORMS_PATH}`,
+				transformClient: HttpClient.mapRequest(
+					HttpClientRequest.setHeaders({ "sec-fetch-site": "same-origin", ...headers }),
+				),
+			}).pipe(
+				Layer.provide([FetchHttpClient.layer, formsSerializationLayer]),
+				Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+			),
+		),
+		Effect.runPromise,
+	)
+
+	return { status, success }
 }
 
 const accepted = { status: 200, success: true }
@@ -77,7 +97,7 @@ describe("feedback", () => {
 		])
 	})
 
-	test("takes feedback from a page loaded before the form sent an address", async () => {
+	test("takes feedback that comes without a page", async () => {
 		expect(await send(feedback)).toEqual(accepted)
 		expect(descriptions).toEqual(["The marker is wrong."])
 	})
@@ -95,6 +115,15 @@ describe("feedback", () => {
 	])("files feedback without its page when that is %s", async (_, page) => {
 		expect(await send({ ...feedback, page })).toEqual(accepted)
 		expect(descriptions).toEqual(["The marker is wrong."])
+	})
+
+	test("takes an email or none", async () => {
+		expect(await send({ ...feedback, email: "reader@example.com" })).toEqual(accepted)
+		expect(await send({ ...feedback, email: "" })).toEqual(accepted)
+		expect(descriptions).toEqual([
+			"The marker is wrong.\n\n---\nContact: reader@example.com",
+			"The marker is wrong.",
+		])
 	})
 
 	test("refuses other sites", async () => {

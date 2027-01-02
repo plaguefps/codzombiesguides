@@ -18,8 +18,15 @@ const emailGroup = Schema.makeFilterGroup(
 
 const RequiredEmailSchema = Schema.String.pipe(Schema.check(emailGroup))
 
+const isEmail = Schema.is(RequiredEmailSchema)
+
+/** One string, as the forms' binary format can't tell the strings of a union apart. */
 const OptionalEmailSchema = Schema.optional(
-	Schema.Union([Schema.Literal(""), Schema.Undefined, RequiredEmailSchema]),
+	Schema.String.pipe(
+		Schema.check(
+			Schema.makeFilter(email => email === "" || isEmail(email) || "Please enter a valid email."),
+		),
+	),
 )
 
 export const FeedbackFormSchema = Schema.Struct({
