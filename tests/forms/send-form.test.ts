@@ -1,6 +1,6 @@
 import type { TFeedbackPayload } from "@/forms/schemas"
 import { expect, it } from "@effect/vitest"
-import { Array as Arr, Effect, Layer } from "effect"
+import { Array as Arr, Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Router } from "effect/ui"
 import { HtmlFiles } from "effect/ui/html"
@@ -78,7 +78,7 @@ it.effect("sends feedback with the address the page has by then", () => {
 					feedback: "Hello",
 					about: FeedbackSubject.None(),
 					images: [],
-					page: "/maps/terminus?exclude=perk#attic",
+					page: Option.some("/maps/terminus?exclude=perk#attic"),
 				},
 			])
 		}),

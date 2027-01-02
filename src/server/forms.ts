@@ -22,7 +22,7 @@ import { emailLayer } from "@/server/services/emails"
 import { issueTrackerLayer, IssueTracker } from "@/server/services/issue-tracker"
 import { newsletterTokensLayer } from "@/server/services/newsletter-tokens"
 
-const decodeSitePath = Schema.decodeUnknownOption(SitePath)
+const decodeSitePath = Schema.decodeOption(SitePath)
 
 /** Images go up together. One that takes longer is left out, as the visitor is waiting. */
 const uploadImages = Effect.fnUntraced(function* (images: ReadonlyArray<Uint8Array>) {
@@ -50,9 +50,9 @@ const submitFeedback = Effect.fnUntraced(function* (
 	origin: string,
 ) {
 	const issueTracker = yield* IssueTracker
-	const path = decodeSitePath(page)
+	const path = Option.flatMap(page, decodeSitePath)
 
-	if (page !== undefined && Option.isNone(path))
+	if (Option.isSome(page) && Option.isNone(path))
 		yield* Effect.logWarning("Left a bad page path out of feedback")
 
 	// Outside the retries below, which would upload them again.

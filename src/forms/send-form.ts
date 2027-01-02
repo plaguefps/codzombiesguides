@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { RpcClient } from "effect/rpc"
 import { Command, Router, UiSchema } from "effect/ui"
@@ -39,7 +39,7 @@ export const sendFormLayer = SendForm.toLayer(
 			FormSubmission.match(submission, {
 				Feedback: ({ _tag, images: urls, ...form }) =>
 					Effect.flatMap(chosen.bytesOf(urls), images =>
-						forms.Feedback({ ...form, images, page: currentPage() }),
+						forms.Feedback({ ...form, images, page: Option.some(currentPage()) }),
 					),
 				Contact: ({ _tag, ...payload }) => forms.Contact(payload),
 				Subscribe: ({ _tag, ...payload }) => forms.Subscribe(payload),

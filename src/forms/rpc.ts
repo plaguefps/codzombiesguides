@@ -16,7 +16,7 @@ export class FormsRpcs extends RpcGroup.make(
 	Rpc.make("Unsubscribe", { payload: NewsletterFormSchema, success: FormResult }),
 ) {}
 
-export const FORMS_PATH = "/api/rpc"
+export const FORMS_PATH = "/api/rpc/forms"
 
 /** The largest form, which is feedback with all its images and 2 MB for the rest. */
 export const MAX_FORM_BYTES = MAX_IMAGES * MAX_IMAGE_BYTES + 2 * 1024 * 1024

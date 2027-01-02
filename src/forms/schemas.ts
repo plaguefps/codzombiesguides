@@ -88,7 +88,7 @@ export const FeedbackPayload = Schema.Struct({
 		Schema.withDecodingDefaultKey(Effect.succeed([])),
 	),
 	/** The path, query and hash of the page it was sent from. Any text passes, as the server leaves a bad path out rather than lose the feedback. */
-	page: Schema.optional(Schema.String),
+	page: Schema.OptionFromOptionalKey(Schema.String),
 })
 
 export const NewsletterFormSchema = Schema.Struct({

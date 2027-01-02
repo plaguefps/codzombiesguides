@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
 import { readFile } from "node:fs/promises"
+import { Option } from "effect"
 import { interceptFeedback } from "./helpers/forms"
 import { expectHydrated, expectInteractiveMapReady } from "./helpers/ui"
 import { expect, test } from "./test"
@@ -68,7 +69,7 @@ test.describe("forms", () => {
 
 		await expect(page.getByText("Feedback submitted successfully!")).toBeVisible()
 		const { pathname, search } = new URL(page.url())
-		expect(sent).toMatchObject([{ page: `${pathname}${search}` }])
+		expect(sent).toMatchObject([{ page: Option.some(`${pathname}${search}`) }])
 		await expect(dialog).toBeHidden()
 	})
 
