@@ -1,12 +1,31 @@
-import { Layer, Schema, String as Str } from "effect"
-import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http"
+import { Effect, Layer, Schema, String as Str } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http"
+import { Rpc, RpcClient, RpcGroup } from "effect/rpc"
+import { UiSchema } from "effect/ui"
 import { afterAll, beforeEach, describe, expect, test } from "vite-plus/test"
+import { FORMS_PATH, FormResult, formsSerializationLayer } from "@/forms/rpc"
 import { FeedbackPayload, FeedbackSubject, PASSAGE_LIMIT } from "@/forms/schemas"
 import { FormRoutes } from "@/server/forms"
 
-type Payload = typeof FeedbackPayload.Encoded
+/** Feedback without the page's own checks, so a test can send what those would stop. */
+const Payload = Schema.Struct({
+	...FeedbackPayload.fields,
+	about: Schema.optionalKey(
+		UiSchema.TaggedEnum({
+			None: {},
+			Passage: { text: Schema.String, headingId: Schema.NullOr(Schema.String) },
+			Image: {
+				src: Schema.String,
+				caption: Schema.NullOr(Schema.String),
+				headingId: Schema.NullOr(Schema.String),
+			},
+		}),
+	),
+})
 
-const encodeJson = Schema.encodePromise(Schema.fromJsonString(Schema.Unknown))
+const UncheckedForms = RpcGroup.make(
+	Rpc.make("Feedback", { payload: Payload, success: FormResult }),
+)
 
 const decodeIssue = Schema.decodeUnknownPromise(
 	Schema.fromJsonString(
@@ -49,20 +68,40 @@ beforeEach(() => {
 
 const feedback = { title: "Feedback Form Submission", feedback: "The marker is wrong." }
 
-const send = async (payload: Payload, headers: Record<string, string> = {}) => {
-	const response = await handler(
-		new Request("https://example.com/api/forms/feedback", {
-			method: "POST",
-			headers: {
-				"content-type": "application/json",
-				"sec-fetch-site": "same-origin",
-				...headers,
-			},
-			body: await encodeJson(payload),
-		}),
+/** Sends feedback as a page does. */
+const send = async (payload: typeof Payload.Type, headers: Record<string, string> = {}) => {
+	let status = 0
+
+	const fetch: typeof globalThis.fetch = Object.assign(
+		async (input: RequestInfo | URL, init?: RequestInit) => {
+			const response = await handler(new Request(input, init))
+			status = response.status
+
+			return response
+		},
+		{ preconnect: () => {} },
 	)
 
-	return { status: response.status, success: response.ok && (await response.json()).success }
+	const success = await RpcClient.make(UncheckedForms).pipe(
+		Effect.flatMap(forms => forms.Feedback(payload)),
+		Effect.map(result => result.success),
+		Effect.catchCause(() => Effect.succeed(false)),
+		Effect.scoped,
+		Effect.provide(
+			RpcClient.layerProtocolHttp({
+				url: `https://example.com${FORMS_PATH}`,
+				transformClient: HttpClient.mapRequest(
+					HttpClientRequest.setHeaders({ "sec-fetch-site": "same-origin", ...headers }),
+				),
+			}).pipe(
+				Layer.provide([FetchHttpClient.layer, formsSerializationLayer]),
+				Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+			),
+		),
+		Effect.runPromise,
+	)
+
+	return { status, success }
 }
 
 const accepted = { status: 200, success: true }
@@ -120,11 +159,11 @@ describe("feedback", () => {
 			},
 		],
 	] as const)("refuses a %s", async (_, about) => {
-		expect(await send({ ...feedback, about })).toEqual({ status: 400, success: false })
+		expect(await send({ ...feedback, about })).toEqual({ status: 200, success: false })
 		expect(descriptions).toEqual([])
 	})
 
-	test("takes feedback from a page loaded before the form sent an address", async () => {
+	test("takes feedback that comes without a page", async () => {
 		expect(await send(feedback)).toEqual(accepted)
 		expect(descriptions).toEqual(["The marker is wrong."])
 	})
@@ -142,6 +181,15 @@ describe("feedback", () => {
 	])("files feedback without its page when that is %s", async (_, page) => {
 		expect(await send({ ...feedback, page })).toEqual(accepted)
 		expect(descriptions).toEqual(["The marker is wrong."])
+	})
+
+	test("takes an email or none", async () => {
+		expect(await send({ ...feedback, email: "reader@example.com" })).toEqual(accepted)
+		expect(await send({ ...feedback, email: "" })).toEqual(accepted)
+		expect(descriptions).toEqual([
+			"The marker is wrong.\n\n---\nContact: reader@example.com",
+			"The marker is wrong.",
+		])
 	})
 
 	test("refuses other sites", async () => {

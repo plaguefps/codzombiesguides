@@ -1,9 +1,9 @@
-import type { FormResult } from "@/forms/api"
+import type { FormResult } from "@/forms/rpc"
 import type { ContactFormSchema, TFeedbackPayload } from "@/forms/schemas"
 import { Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { HttpApiBuilder } from "effect/http-api"
-import { FormsApi } from "@/forms/api"
+import { RpcServer } from "effect/rpc"
+import { FORMS_PATH, FormsRpcs, formsSerializationLayer } from "@/forms/rpc"
 import { SitePath } from "@/forms/schemas"
 import { newsletterAcknowledgements, newsletterRequest, sendContactEmail } from "@/server/email"
 import { requestOrigin } from "@/server/public-origin"
@@ -110,16 +110,16 @@ export const newsletter = Effect.fnUntraced(function* (
 	)
 })
 
-const FormsHandlers = HttpApiBuilder.group(FormsApi, "forms", handlers =>
-	handlers.handleAll({
-		feedback: ({ payload, request }) => feedback(payload, requestOrigin(request)),
-		contact: ({ payload }) => contact(payload),
-		subscribe: ({ payload, request }) =>
-			newsletter("subscribe", payload.email, requestOrigin(request)),
-		unsubscribe: ({ payload, request }) =>
-			newsletter("unsubscribe", payload.email, requestOrigin(request)),
-	}),
-)
+const siteOrigin = Effect.map(HttpServerRequest.HttpServerRequest, requestOrigin)
+
+const FormsHandlers = RpcServer.layerHandlersHttp(FormsRpcs, {
+	Feedback: payload => Effect.flatMap(siteOrigin, origin => feedback(payload, origin)),
+	Contact: contact,
+	Subscribe: ({ email }) =>
+		Effect.flatMap(siteOrigin, origin => newsletter("subscribe", email, origin)),
+	Unsubscribe: ({ email }) =>
+		Effect.flatMap(siteOrigin, origin => newsletter("unsubscribe", email, origin)),
+})
 
 /**
  * Whether a request came from a page of this site. Browsers send `Sec-Fetch-Site`, the older ones
@@ -145,8 +145,9 @@ const refuseOtherSites = HttpRouter.middleware(app =>
 	}),
 ).layer
 
-/** The endpoints behind the site's forms, for pages of this site only. */
-export const FormRoutes = HttpApiBuilder.layer(FormsApi).pipe(
-	Layer.provide(FormsHandlers),
-	Layer.provide(refuseOtherSites),
-)
+/** The procedures behind the site's forms, for pages of this site only. */
+export const FormRoutes = RpcServer.layerHttp({
+	group: FormsRpcs,
+	path: FORMS_PATH,
+	protocol: "http",
+}).pipe(Layer.provide([FormsHandlers, formsSerializationLayer, refuseOtherSites]))

@@ -27,6 +27,7 @@ const workerPackages = [
 	"effect/http/HttpRouter",
 	"effect/persistence",
 	"effect/reactivity",
+	"effect/rpc",
 	"effect/ui",
 	"effect/ui/html",
 	"effect/ui/html/HtmlServer",

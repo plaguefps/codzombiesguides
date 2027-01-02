@@ -1,3 +1,4 @@
+import type { TFeedbackPayload } from "@/forms/schemas"
 import { expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
@@ -6,19 +7,22 @@ import { vi } from "vite-plus/test"
 import { FeedbackSubject } from "@/forms/schemas"
 import { FormSubmission, SendForm, sendFormLayer } from "@/forms/send-form"
 import { AppRoute } from "@/routes"
+import { fakeWorker } from "@/tests/forms/fake-worker"
 
 it.effect("sends feedback with the address the page has by then", () => {
-	const bodies: Array<string> = []
+	const sent: Array<TFeedbackPayload> = []
 
-	// The API is called by its path, which Node has no page to resolve against.
+	// The Worker is called by its path, which Node has no page to resolve against.
 	vi.stubGlobal("location", new URL("https://example.com"))
 
-	const fetch: typeof globalThis.fetch = Object.assign(
-		async (input: RequestInfo | URL, init?: RequestInit) => {
-			bodies.push(await new Request(input, init).text())
+	const handler = fakeWorker(payload => {
+		sent.push(payload)
 
-			return Response.json({ success: true, message: "Thanks!" })
-		},
+		return { success: true, message: "Thanks!" }
+	})
+
+	const fetch: typeof globalThis.fetch = Object.assign(
+		(input: RequestInfo | URL, init?: RequestInit) => handler(new Request(input, init)),
 		{ preconnect: () => {} },
 	)
 
@@ -36,8 +40,14 @@ it.effect("sends feedback with the address the page has by then", () => {
 		}).effect
 
 		expect(result).toEqual({ success: true, message: "Thanks!" })
-		expect(bodies).toEqual([
-			'{"title":"Feedback","email":"","feedback":"Hello","about":{"_tag":"None"},"page":"/maps/terminus?exclude=perk#attic"}',
+		expect(sent).toEqual([
+			{
+				title: "Feedback",
+				email: "",
+				feedback: "Hello",
+				about: FeedbackSubject.None(),
+				page: "/maps/terminus?exclude=perk#attic",
+			},
 		])
 	}).pipe(
 		Effect.provide(
@@ -48,3 +58,30 @@ it.effect("sends feedback with the address the page has by then", () => {
 		),
 	)
 })
+
+it.effect("reports a form that can't get through as failed", () =>
+	Effect.gen(function* () {
+		vi.stubGlobal("location", new URL("https://example.com"))
+
+		const refuse: typeof globalThis.fetch = Object.assign(
+			async () => new Response("Forbidden", { status: 403 }),
+			{ preconnect: () => {} },
+		)
+
+		const result = yield* SendForm.make({
+			submission: FormSubmission.Subscribe({ email: "reader@example.com" }),
+		}).effect.pipe(
+			Effect.provide(
+				sendFormLayer.pipe(
+					Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/" })),
+					Layer.provide(Layer.succeed(FetchHttpClient.Fetch, refuse)),
+				),
+			),
+		)
+
+		expect(result).toEqual({
+			success: false,
+			message: "We couldn't reach the site. Check your connection and try again.",
+		})
+	}),
+)
