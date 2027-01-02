@@ -163,4 +163,39 @@ describe("the selected passage", () => {
 			expect(document.getSelection()?.toString()).toContain("power")
 		}).pipe(TestClock.withLive),
 	)
+
+	it.effect("is selected again however long the dialog takes to give the focus back", () =>
+		Effect.gen(function* () {
+			const { pause } = yield* watch
+			select("step")
+			yield* settled
+			yield* pause(true)
+			yield* settled
+			document.getSelection()?.removeAllRanges()
+
+			yield* pause(false)
+			yield* Effect.sleep("1200 millis")
+			// Focus clears the selection in WebKit.
+			document.getSelection()?.removeAllRanges()
+			element("anchor").focus()
+			yield* settled
+			expect(document.getSelection()?.toString()).toContain("power")
+		}).pipe(TestClock.withLive),
+	)
+
+	it.effect("is selected again when the focus is back before the dialog is closed", () =>
+		Effect.gen(function* () {
+			const { pause } = yield* watch
+			select("step")
+			yield* settled
+			yield* pause(true)
+			yield* settled
+			document.getSelection()?.removeAllRanges()
+			element("anchor").focus()
+
+			yield* pause(false)
+			yield* settled
+			expect(document.getSelection()?.toString()).toContain("power")
+		}).pipe(TestClock.withLive),
+	)
 })
