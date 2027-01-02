@@ -1,9 +1,9 @@
 import type { FormResult } from "@/forms/rpc"
 import type { ContactFormSchema, TFeedbackPayload } from "@/forms/schemas"
-import { Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
+import { ByteSize, Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { RpcServer } from "effect/rpc"
-import { FORMS_PATH, FormsRpcs, formsSerializationLayer } from "@/forms/rpc"
+import { RpcSerialization, RpcServer } from "effect/rpc"
+import { FORMS_PATH, FormsRpcs, formsSerializationLayer, MAX_FORM_BYTES } from "@/forms/rpc"
 import { SitePath } from "@/forms/schemas"
 import { newsletterAcknowledgements, newsletterRequest, sendContactEmail } from "@/server/email"
 import { requestOrigin } from "@/server/public-origin"
@@ -135,19 +135,51 @@ const isFromThisSite = ({ headers, originalUrl }: HttpServerRequest.HttpServerRe
 	return URL.parse(sender)?.origin === new URL(originalUrl).origin
 }
 
-const refuseOtherSites = HttpRouter.middleware(app =>
+/** Refuses other sites, and stops reading a form once it is too large. */
+const guardForms = HttpRouter.middleware(app =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest
 
 		return isFromThisSite(request)
-			? yield* app
+			? yield* Effect.provideService(
+					app,
+					HttpServerRequest.MaxBodySize,
+					ByteSize.bytes(MAX_FORM_BYTES),
+				)
 			: HttpServerResponse.text("Forbidden", { status: 403 })
 	}),
 ).layer
+
+/** Takes one form per request, as a page sends them. The format has room for thousands, all run at once. */
+const oneFormLayer = Layer.effect(
+	RpcSerialization.RpcSerialization,
+	RpcSerialization.RpcSerialization.pipe(
+		Effect.map(serialization =>
+			RpcSerialization.RpcSerialization.of({
+				...serialization,
+				makeUnsafe: options => {
+					const parser = serialization.makeUnsafe(options)
+
+					return {
+						...parser,
+						decode: data => {
+							const messages = parser.decode(data)
+
+							// The server answers what a parser throws as an error of the whole request.
+							if (messages.length > 1) throw new Error("A request takes one form")
+
+							return messages
+						},
+					}
+				},
+			}),
+		),
+	),
+).pipe(Layer.provide(formsSerializationLayer))
 
 /** The procedures behind the site's forms, for pages of this site only. */
 export const FormRoutes = RpcServer.layerHttp({
 	group: FormsRpcs,
 	path: FORMS_PATH,
 	protocol: "http",
-}).pipe(Layer.provide([FormsHandlers, formsSerializationLayer, refuseOtherSites]))
+}).pipe(Layer.provide([FormsHandlers, oneFormLayer, guardForms]))

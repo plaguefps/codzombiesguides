@@ -92,6 +92,16 @@ test("opens without an error after it was closed on an empty message", async ({ 
 	}
 })
 
+test("keeps the selection while the button is pressed", async ({ page }) => {
+	await passage(page).click({ clickCount: 3 })
+	await button(page).hover()
+	await page.mouse.down()
+	await expect(button(page)).not.toBeFocused()
+	expect(await page.evaluate(() => getSelection()?.toString())).toContain(text)
+	await page.mouse.up()
+	await expect(about(page, "passage")).toContainText(text)
+})
+
 test("keeps the button by its text as the page scrolls, and takes it away with the selection", async ({
 	page,
 }) => {

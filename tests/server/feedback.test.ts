@@ -1,9 +1,9 @@
-import { Effect, Layer, Option, Schema, String as Str } from "effect"
+import { Array as Arr, Effect, Layer, Option, Predicate, Schema, String as Str } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http"
-import { Rpc, RpcClient, RpcGroup } from "effect/rpc"
+import { Rpc, RpcClient, RpcGroup, RpcSerialization } from "effect/rpc"
 import { UiSchema } from "effect/ui"
 import { afterAll, beforeEach, describe, expect, test } from "vite-plus/test"
-import { FORMS_PATH, FormResult, formsSerializationLayer } from "@/forms/rpc"
+import { FORMS_PATH, FormResult, formsSerializationLayer, MAX_FORM_BYTES } from "@/forms/rpc"
 import { FeedbackPayload, FeedbackSubject, PASSAGE_LIMIT } from "@/forms/schemas"
 import { FormRoutes } from "@/server/forms"
 
@@ -179,6 +179,7 @@ describe("feedback", () => {
 		["another site behind a tab, which URLs drop", "/\t/evil.example/"],
 		["a way out of the link", "/maps> [here](https://evil.example)"],
 		["a second line", "/maps\nPage: x"],
+		["a backslash at the end, which would keep the link open", "/maps?x=\\"],
 		["a script", "javascript:alert(1)"],
 		["nothing", ""],
 		["more than 4,096 characters", `/${Str.repeat(4096)("a")}`],
@@ -194,6 +195,60 @@ describe("feedback", () => {
 			"The marker is wrong.\n\n---\nContact: reader@example.com",
 			"The marker is wrong.",
 		])
+	})
+
+	test("takes one form per request", async () => {
+		const serialization = await RpcSerialization.RpcSerialization.pipe(
+			Effect.provide(formsSerializationLayer),
+			Effect.runPromise,
+		)
+
+		const payload = await Schema.encodePromise(serialization.codecFor(Payload))(feedback)
+
+		const post = (...ids: ReadonlyArray<string>) => {
+			const body = serialization.makeUnsafe().encode(
+				// oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- Effect has no constructor for a message as it travels.
+				Arr.map(ids, id => ({ _tag: "Request", id, tag: "Feedback", payload, headers: [] })),
+			)
+
+			return handler(
+				new Request(`https://example.com${FORMS_PATH}`, {
+					method: "POST",
+					headers: { "sec-fetch-site": "same-origin" },
+					body: Predicate.isUint8Array(body) ? new Uint8Array(body) : null,
+				}),
+			)
+		}
+
+		await post("1")
+		expect(descriptions).toHaveLength(1)
+		await post("1", "2")
+		expect(descriptions).toHaveLength(1)
+	})
+
+	test("stops reading a body once it is too large", async () => {
+		let sent = 0
+
+		const body = new ReadableStream<Uint8Array>({
+			pull: controller => {
+				controller.enqueue(new Uint8Array(MAX_FORM_BYTES / 4))
+				sent += 1
+
+				if (sent > 50) controller.close()
+			},
+		})
+
+		// Node asks for `duplex`, which the DOM's types don't know.
+		const init = { method: "POST", body, duplex: "half" }
+
+		const response = await handler(
+			new Request(new Request(`https://example.com${FORMS_PATH}`, init), {
+				headers: { "sec-fetch-site": "same-origin" },
+			}),
+		)
+
+		expect(response.status).toBe(413)
+		expect(sent).toBeLessThan(10)
 	})
 
 	test("refuses other sites", async () => {
