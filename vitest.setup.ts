@@ -1,3 +1,4 @@
+import { String as Str } from "effect"
 import { afterEach, vi } from "vite-plus/test"
 
 Object.assign(process.env, {
@@ -5,6 +6,7 @@ Object.assign(process.env, {
 	RESEND_AUDIENCE_ID: "test-audience",
 	LINEAR_API_KEY: "test-linear-api-key",
 	LINEAR_TEAM_ID: "test-linear-team-id",
+	NEWSLETTER_TOKEN_SECRET: Str.repeat(32)("01"),
 })
 
 // `isolate: false` reuses the worker, so timers and globals survive the file.

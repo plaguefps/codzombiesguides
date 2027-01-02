@@ -33,7 +33,9 @@ export class ChosenImages extends Context.Service<
 		/** Keeps the files that can be sent, up to what a form takes. */
 		readonly add: (files: ReadonlyArray<File>) => Effect.Effect<AddedImages>
 		readonly remove: (urls: ReadonlyArray<string>) => Effect.Effect<void>
-		readonly filesOf: (urls: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<File>>
+		readonly bytesOf: (
+			urls: ReadonlyArray<string>,
+		) => Effect.Effect<ReadonlyArray<Uint8Array>, HtmlFiles.FileReadError>
 	}
 >()("cod-zombies/forms/chosen-images/ChosenImages") {}
 
@@ -96,9 +98,10 @@ export const chosenImagesLayer = Layer.effect(
 				}
 			}),
 			remove,
-			filesOf: urls =>
+			bytesOf: urls =>
 				Ref.get(chosen).pipe(
 					Effect.map(files => Arr.getSomes(Arr.map(urls, url => HashMap.get(files, url)))),
+					Effect.flatMap(Effect.forEach(HtmlFiles.readAsBytes, { concurrency: MAX_IMAGES })),
 				),
 		})
 	}),

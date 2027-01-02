@@ -1,3 +1,5 @@
+import type { TFeedbackPayload } from "@/forms/schemas"
+import { interceptFeedback } from "./helpers/forms"
 import { expectHydrated } from "./helpers/ui"
 import { expect, type Locator, type Page, test } from "./test"
 
@@ -12,22 +14,22 @@ const dialog = (page: Page) => page.getByRole("dialog", { name: "Feedback Submis
 const about = (page: Page, kind: "passage" | "image") =>
 	dialog(page).getByRole("group", { name: `About this ${kind}` })
 
+/** What the test's page has sent. */
+let sent: ReadonlyArray<TFeedbackPayload> = []
+
 /** Writes a message and sends it, and returns what the server would get. */
 const submit = async (page: Page) => {
 	await expect(dialog(page).getByLabel("Message")).toBeFocused()
 	await page.keyboard.type("A typo")
-	const sent = page.waitForRequest("**/api/forms/feedback")
 	await dialog(page).getByRole("button", { name: "Submit Feedback" }).click()
-	const payload: unknown = (await sent).postDataJSON()
 	await expect(dialog(page)).toBeHidden()
+	expect(sent).toHaveLength(1)
 
-	return payload
+	return sent[0]
 }
 
 test.beforeEach(async ({ page }) => {
-	await page.route("**/api/forms/feedback", route =>
-		route.fulfill({ json: { success: true, message: "Thanks!" } }),
-	)
+	sent = await interceptFeedback(page)
 	await page.goto("/main-quests/black-ops-7/totenreich", { waitUntil: "domcontentloaded" })
 	await expectHydrated(page)
 })

@@ -12,7 +12,6 @@ import { Dialog } from "@/components/ui/dialog"
 import { FieldGroup } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
-import { FormResult } from "@/forms/api"
 import {
 	AddedImages,
 	AddImages,
@@ -22,6 +21,7 @@ import {
 } from "@/forms/chosen-images"
 import { formToast } from "@/forms/form-toast"
 import { ImageField } from "@/forms/image-field"
+import { FormResult } from "@/forms/rpc"
 import { FeedbackSubject } from "@/forms/schemas"
 import { SendForm, sendFormLayer } from "@/forms/send-form"
 import { SubjectCard } from "@/forms/subject-card"

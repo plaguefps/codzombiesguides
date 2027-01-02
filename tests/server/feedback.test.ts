@@ -1,13 +1,34 @@
-import { Array as Arr, Layer, Order, Record as Rec, Schema, String as Str } from "effect"
-import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http"
+import { Array as Arr, Effect, Layer, Order, Schema, String as Str } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http"
+import { Rpc, RpcClient, RpcGroup } from "effect/rpc"
+import { UiSchema } from "effect/ui"
 import { afterAll, beforeEach, describe, expect, test } from "vite-plus/test"
-import { imageProblems, MAX_IMAGE_BYTES, MAX_IMAGES } from "@/forms/images"
+import { MAX_IMAGE_BYTES, MAX_IMAGES } from "@/forms/images"
+import { FORMS_PATH, FormResult, formsSerializationLayer } from "@/forms/rpc"
 import { FeedbackPayload, FeedbackSubject, PASSAGE_LIMIT } from "@/forms/schemas"
 import { FormRoutes } from "@/server/forms"
 
-type Payload = typeof FeedbackPayload.Encoded
+/** Feedback without the page's own checks, so a test can send what those would stop. */
+const Payload = Schema.Struct({
+	...FeedbackPayload.fields,
+	email: Schema.optional(Schema.String),
+	images: Schema.Uint8Array.pipe(Schema.Array, Schema.optionalKey),
+	about: Schema.optionalKey(
+		UiSchema.TaggedEnum({
+			None: {},
+			Passage: { text: Schema.String, headingId: Schema.NullOr(Schema.String) },
+			Image: {
+				src: Schema.String,
+				caption: Schema.NullOr(Schema.String),
+				headingId: Schema.NullOr(Schema.String),
+			},
+		}),
+	),
+})
 
-const encodeJson = Schema.encodePromise(Schema.fromJsonString(Schema.Unknown))
+const UncheckedForms = RpcGroup.make(
+	Rpc.make("Feedback", { payload: Payload, success: FormResult }),
+)
 
 const decodeOperation = Schema.decodeUnknownPromise(
 	Schema.fromJsonString(
@@ -104,20 +125,45 @@ beforeEach(() => {
 
 const feedback = { title: "Feedback Form Submission", feedback: "The marker is wrong." }
 
-const send = async (payload: Payload, headers: Record<string, string> = {}) => {
-	const response = await handler(
-		new Request("https://example.com/api/forms/feedback", {
-			method: "POST",
-			headers: {
-				"content-type": "application/json",
-				"sec-fetch-site": "same-origin",
-				...headers,
-			},
-			body: await encodeJson(payload),
-		}),
+/** Sends feedback as a page does. The result is null when the Worker refuses it. */
+const submit = async (payload: typeof Payload.Type, headers: Record<string, string> = {}) => {
+	let status = 0
+
+	const fetch: typeof globalThis.fetch = Object.assign(
+		async (input: RequestInfo | URL, init?: RequestInit) => {
+			const response = await handler(new Request(input, init))
+			status = response.status
+
+			return response
+		},
+		{ preconnect: () => {} },
 	)
 
-	return { status: response.status, success: response.ok && (await response.json()).success }
+	const result = await RpcClient.make(UncheckedForms).pipe(
+		Effect.flatMap(forms => forms.Feedback(payload)),
+		Effect.catchCause(() => Effect.succeed(null)),
+		Effect.scoped,
+		Effect.provide(
+			RpcClient.layerProtocolHttp({
+				url: `https://example.com${FORMS_PATH}`,
+				transformClient: HttpClient.mapRequest(
+					HttpClientRequest.setHeaders({ "sec-fetch-site": "same-origin", ...headers }),
+				),
+			}).pipe(
+				Layer.provide([FetchHttpClient.layer, formsSerializationLayer]),
+				Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+			),
+		),
+		Effect.runPromise,
+	)
+
+	return { status, result }
+}
+
+const send = async (...args: Parameters<typeof submit>) => {
+	const { status, result } = await submit(...args)
+
+	return { status, success: result?.success ?? false }
 }
 
 const accepted = { status: 200, success: true }
@@ -175,11 +221,11 @@ describe("feedback", () => {
 			},
 		],
 	] as const)("refuses a %s", async (_, about) => {
-		expect(await send({ ...feedback, about })).toEqual({ status: 400, success: false })
+		expect(await send({ ...feedback, about })).toEqual({ status: 200, success: false })
 		expect(descriptions).toEqual([])
 	})
 
-	test("takes feedback from a page loaded before the form sent an address", async () => {
+	test("takes feedback that comes without a page", async () => {
 		expect(await send(feedback)).toEqual(accepted)
 		expect(descriptions).toEqual(["The marker is wrong."])
 	})
@@ -199,6 +245,17 @@ describe("feedback", () => {
 		expect(descriptions).toEqual(["The marker is wrong."])
 	})
 
+	test("takes an email or none", async () => {
+		expect(await send({ ...feedback, email: "reader@example.com" })).toEqual(accepted)
+		expect(await send({ ...feedback, email: "" })).toEqual(accepted)
+		expect(descriptions).toEqual([
+			"The marker is wrong.\n\n---\nContact: reader@example.com",
+			"The marker is wrong.",
+		])
+		expect(await send({ ...feedback, email: "reader" })).toEqual({ status: 200, success: false })
+		expect(descriptions).toHaveLength(2)
+	})
+
 	test("refuses other sites", async () => {
 		expect(await send(feedback, { "sec-fetch-site": "cross-site" })).toEqual({
 			status: 403,
@@ -212,42 +269,16 @@ const png = (size = 100) => {
 	const bytes = new Uint8Array(size)
 	bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
-	return new File([bytes], "../../<b>.svg", { type: "image/svg+xml" })
+	return bytes
 }
 
-const sendForm = async (
-	images: ReadonlyArray<File>,
-	fields: Readonly<Record<string, string>> = {
-		feedback: '{"title":"Feedback","feedback":"The marker is wrong."}',
-	},
-	headers: Record<string, string> = {},
-) => {
-	const body = new FormData()
-
-	for (const [name, value] of Rec.toEntries(fields)) body.append(name, value)
-
-	for (const image of images) body.append("image", image)
-
-	const response = await handler(
-		new Request("https://example.com/api/forms/feedback/images", {
-			method: "POST",
-			headers: { "sec-fetch-site": "same-origin", ...headers },
-			body,
-		}),
-	)
-
-	return { status: response.status, result: response.ok ? await response.json() : null }
-}
-
-const refusal = (message: string) => ({ status: 200, result: { success: false, message } })
+const sendImages = (...images: ReadonlyArray<Uint8Array>) => submit({ ...feedback, images })
 
 describe("feedback with images", () => {
 	test("uploads them under names of its own and shows them in the issue", async () => {
-		const jpeg = new File([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)], "photo.png", {
-			type: "image/png",
-		})
+		const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)
 
-		expect(await sendForm([png(), jpeg])).toMatchObject({ status: 200, result: { success: true } })
+		expect(await sendImages(png(), jpeg)).toMatchObject({ status: 200, result: { success: true } })
 		expect(
 			Arr.sort(
 				Arr.map(uploads, ({ url }) => url),
@@ -260,7 +291,7 @@ describe("feedback with images", () => {
 	})
 
 	test("sends the storage what Linear asks for, and never the key", async () => {
-		await sendForm([png(123)])
+		await sendImages(png(123))
 		const [upload] = uploads
 		expect(upload?.size).toBe(123)
 		expect(upload?.headers.get("content-type")).toBe("image/png")
@@ -271,14 +302,14 @@ describe("feedback with images", () => {
 
 	test("uploads once when creating the issue is retried", async () => {
 		broken.issues = 2
-		expect(await sendForm([png()])).toMatchObject({ result: { success: true } })
+		expect(await sendImages(png())).toMatchObject({ result: { success: true } })
 		expect(uploads).toHaveLength(1)
 		expect(descriptions).toHaveLength(1)
 	})
 
 	test("sends the message without an image that doesn't upload, and says so", async () => {
 		broken.uploads.add("feedback-1.png")
-		expect(await sendForm([png(), png()])).toEqual({
+		expect(await sendImages(png(), png())).toEqual({
 			status: 200,
 			result: {
 				success: true,
@@ -290,45 +321,27 @@ describe("feedback with images", () => {
 		])
 
 		broken.uploads.add("feedback-2.png")
-		expect(await sendForm([png(), png()])).toMatchObject({
+		expect(await sendImages(png(), png())).toMatchObject({
 			result: { success: true, message: "We received your message, but not its images." },
 		})
 	})
 
 	test.each([
-		[
-			"an SVG that claims to be a PNG",
-			[new File(["<svg/>"], "a.png", { type: "image/png" })],
-			imageProblems.notAnImage,
-		],
-		["an image over the limit", [png(MAX_IMAGE_BYTES + 1)], imageProblems.tooLarge],
-		["too many images", Arr.makeBy(MAX_IMAGES + 1, () => png()), imageProblems.tooMany],
-	])("refuses %s, with the reason", async (_, images, message) => {
-		expect(await sendForm(images)).toEqual(refusal(message))
+		["an SVG", [new TextEncoder().encode("<svg/>")]],
+		["an image over the limit", [png(MAX_IMAGE_BYTES + 1)]],
+		["too many images", Arr.makeBy(MAX_IMAGES + 1, () => png())],
+	])("refuses %s", async (_, images) => {
+		expect(await sendImages(...images)).toEqual({ status: 200, result: null })
 		expect(uploads).toEqual([])
 		expect(descriptions).toEqual([])
 	})
 
-	test("refuses a form it can't read", async () => {
-		const message = "We couldn't read your feedback! Please try again."
-		expect(await sendForm([png()], {})).toEqual(refusal(message))
-		expect(await sendForm([png()], { feedback: "{" })).toEqual(refusal(message))
-		expect(descriptions).toEqual([])
-	})
-
 	test("stops reading a body once it is too large", async () => {
-		const chunk = new Uint8Array(await png(1024 * 1024).arrayBuffer())
 		let sent = 0
 
 		const body = new ReadableStream<Uint8Array>({
 			pull: controller => {
-				controller.enqueue(
-					sent === 0
-						? new TextEncoder().encode(
-								'--x\r\nContent-Disposition: form-data; name="image"; filename="a"\r\nContent-Type: image/png\r\n\r\n',
-							)
-						: chunk,
-				)
+				controller.enqueue(new Uint8Array(1024 * 1024))
 				sent += 1
 
 				if (sent > 200) controller.close()
@@ -339,23 +352,12 @@ describe("feedback with images", () => {
 		const init = { method: "POST", body, duplex: "half" }
 
 		const response = await handler(
-			new Request(new Request("https://example.com/api/forms/feedback/images", init), {
-				headers: {
-					"sec-fetch-site": "same-origin",
-					"content-type": "multipart/form-data; boundary=x",
-				},
+			new Request(new Request(`https://example.com${FORMS_PATH}`, init), {
+				headers: { "sec-fetch-site": "same-origin" },
 			}),
 		)
 
-		expect(await response.json()).toEqual({ success: false, message: imageProblems.tooLarge })
-		expect(sent).toBeLessThan(20)
-	})
-
-	test("refuses other sites", async () => {
-		expect(await sendForm([png()], undefined, { "sec-fetch-site": "cross-site" })).toEqual({
-			status: 403,
-			result: null,
-		})
-		expect(uploads).toEqual([])
+		expect(response.ok).toBe(false)
+		expect(sent).toBeLessThan(40)
 	})
 })

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { readFile } from "node:fs/promises"
-import { String as Str } from "effect"
+import { interceptFeedback } from "./helpers/forms"
 import { expectHydrated, expectInteractiveMapReady } from "./helpers/ui"
 import { expect, test } from "./test"
 
@@ -55,9 +55,7 @@ test.describe("forms", () => {
 	})
 
 	test("sends feedback with the address the page has by then", async ({ page }) => {
-		await page.route("**/api/forms/feedback", route =>
-			route.fulfill({ json: { success: true, message: "Thanks!" } }),
-		)
+		const sent = await interceptFeedback(page)
 		await page.goto("/maps/terminus")
 		await expectInteractiveMapReady(page)
 		await page.getByRole("button", { name: "Hide All Markers" }).click()
@@ -66,12 +64,11 @@ test.describe("forms", () => {
 		await page.keyboard.press("f")
 		const dialog = page.getByRole("dialog", { name: "Feedback Submission" })
 		await dialog.getByLabel("Message").fill("The marker is wrong.")
-		const sent = page.waitForRequest("**/api/forms/feedback")
 		await dialog.getByRole("button", { name: "Submit Feedback" }).click()
 
-		const { pathname, search } = new URL(page.url())
-		expect((await sent).postDataJSON()).toMatchObject({ page: `${pathname}${search}` })
 		await expect(page.getByText("Feedback submitted successfully!")).toBeVisible()
+		const { pathname, search } = new URL(page.url())
+		expect(sent).toMatchObject([{ page: `${pathname}${search}` }])
 		await expect(dialog).toBeHidden()
 	})
 
@@ -128,12 +125,10 @@ test.describe("forms", () => {
 				{ success: true, message: "Thanks!" },
 			]
 
-			const bodies: Array<string> = []
-
-			await page.route("**/api/forms/feedback/images", async route => {
-				bodies.push(route.request().postDataBuffer()?.toString("latin1") ?? "")
-				await route.fulfill({ json: answers[bodies.length - 1] })
-			})
+			const sent = await interceptFeedback(
+				page,
+				count => answers[count - 1] ?? { success: false, message: "Sent too often." },
+			)
 
 			await dialog(page).getByLabel("Message").fill("The marker is wrong.")
 			await dialog(page).getByLabel("Add images").setInputFiles([screenshot, screenshot])
@@ -157,12 +152,9 @@ test.describe("forms", () => {
 			await expect(page.getByText("Feedback submitted successfully!")).toBeVisible()
 			await expect(dialog(page)).toBeHidden()
 
-			expect(bodies).toHaveLength(2)
-
-			for (const body of bodies) {
-				expect(body).toContain('"feedback":"The marker is wrong."')
-				expect(Str.split(body, 'name="image"; filename="image"')).toHaveLength(3)
-			}
+			const image = new Uint8Array(await readFile(screenshot))
+			const feedback = { feedback: "The marker is wrong.", images: [image, image] }
+			expect(sent).toMatchObject([feedback, feedback])
 
 			await page.keyboard.press("f")
 			await expect(dialog(page)).toBeVisible()

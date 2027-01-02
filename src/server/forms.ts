@@ -1,12 +1,22 @@
-import type { FormResult } from "@/forms/api"
+import type { FormResult } from "@/forms/rpc"
 import type { ContactFormSchema, TFeedbackPayload } from "@/forms/schemas"
-import { Array as Arr, Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
+import {
+	Array as Arr,
+	ByteSize,
+	Config,
+	Effect,
+	Layer,
+	Option,
+	Predicate,
+	Schedule,
+	Schema,
+} from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { HttpApiBuilder } from "effect/http-api"
-import { FormsApi } from "@/forms/api"
+import { RpcServer } from "effect/rpc"
+import { imageTypeOf } from "@/forms/images"
+import { FORMS_PATH, FormsRpcs, formsSerializationLayer, MAX_FORM_BYTES } from "@/forms/rpc"
 import { SitePath } from "@/forms/schemas"
 import { newsletterAcknowledgements, newsletterRequest, sendContactEmail } from "@/server/email"
-import { type FeedbackImage, readFeedbackForm } from "@/server/feedback-form"
 import { requestOrigin } from "@/server/public-origin"
 import { emailLayer } from "@/server/services/emails"
 import { issueTrackerLayer, IssueTracker } from "@/server/services/issue-tracker"
@@ -15,13 +25,16 @@ import { newsletterTokensLayer } from "@/server/services/newsletter-tokens"
 const decodeSitePath = Schema.decodeUnknownOption(SitePath)
 
 /** Images go up together. One that takes longer is left out, as the visitor is waiting. */
-const uploadImages = Effect.fnUntraced(function* (images: ReadonlyArray<FeedbackImage>) {
+const uploadImages = Effect.fnUntraced(function* (images: ReadonlyArray<Uint8Array>) {
 	const issueTracker = yield* IssueTracker
 
 	const uploaded = yield* Effect.forEach(
 		images,
-		(image, index) =>
-			issueTracker.uploadImage(image, `feedback-${index + 1}.${image.extension}`).pipe(
+		(bytes, index) =>
+			Effect.fromOption(imageTypeOf(bytes)).pipe(
+				Effect.flatMap(({ contentType, extension }) =>
+					issueTracker.uploadImage({ contentType, bytes }, `feedback-${index + 1}.${extension}`),
+				),
 				Effect.timeout("20 seconds"),
 				Effect.tapCause(cause => Effect.logError("An image didn't upload", cause)),
 				Effect.option,
@@ -33,8 +46,7 @@ const uploadImages = Effect.fnUntraced(function* (images: ReadonlyArray<Feedback
 })
 
 const submitFeedback = Effect.fnUntraced(function* (
-	{ page, ...form }: TFeedbackPayload,
-	attached: ReadonlyArray<FeedbackImage>,
+	{ page, images: attached, ...form }: TFeedbackPayload,
 	origin: string,
 ) {
 	const issueTracker = yield* IssueTracker
@@ -81,12 +93,8 @@ const mocksEmail = Config.String("E2E_MOCK_EMAIL").pipe(
 	Effect.orDie,
 )
 
-const feedback = (
-	data: TFeedbackPayload,
-	images: ReadonlyArray<FeedbackImage>,
-	origin: string,
-): Effect.Effect<FormResult> =>
-	submitFeedback(data, images, origin).pipe(
+const feedback = (data: TFeedbackPayload, origin: string): Effect.Effect<FormResult> =>
+	submitFeedback(data, origin).pipe(
 		// The keys are read per request, so a missing one fails this form and not the whole site.
 		// oxlint-disable-next-line effecttsgo/strict-effect-provide
 		Effect.provide(issueTrackerLayer),
@@ -146,21 +154,16 @@ export const newsletter = Effect.fnUntraced(function* (
 	)
 })
 
-const FormsHandlers = HttpApiBuilder.group(FormsApi, "forms", handlers =>
-	handlers.handleAll({
-		feedback: ({ payload, request }) => feedback(payload, [], requestOrigin(request)),
-		feedbackWithImages: ({ payload, request }) =>
-			readFeedbackForm(payload).pipe(
-				Effect.flatMap(({ data, images }) => feedback(data, images, requestOrigin(request))),
-				Effect.catchTag("FeedbackFormError", ({ message }) => Effect.succeed(failed(message))),
-			),
-		contact: ({ payload }) => contact(payload),
-		subscribe: ({ payload, request }) =>
-			newsletter("subscribe", payload.email, requestOrigin(request)),
-		unsubscribe: ({ payload, request }) =>
-			newsletter("unsubscribe", payload.email, requestOrigin(request)),
-	}),
-)
+const siteOrigin = Effect.map(HttpServerRequest.HttpServerRequest, requestOrigin)
+
+const FormsHandlers = RpcServer.layerHandlersHttp(FormsRpcs, {
+	Feedback: payload => Effect.flatMap(siteOrigin, origin => feedback(payload, origin)),
+	Contact: contact,
+	Subscribe: ({ email }) =>
+		Effect.flatMap(siteOrigin, origin => newsletter("subscribe", email, origin)),
+	Unsubscribe: ({ email }) =>
+		Effect.flatMap(siteOrigin, origin => newsletter("unsubscribe", email, origin)),
+})
 
 /**
  * Whether a request came from a page of this site. Browsers send `Sec-Fetch-Site`, the older ones
@@ -176,18 +179,24 @@ const isFromThisSite = ({ headers, originalUrl }: HttpServerRequest.HttpServerRe
 	return URL.parse(sender)?.origin === new URL(originalUrl).origin
 }
 
-const refuseOtherSites = HttpRouter.middleware(app =>
+/** Refuses other sites, and stops reading a form once it is too large. */
+const guardForms = HttpRouter.middleware(app =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest
 
 		return isFromThisSite(request)
-			? yield* app
+			? yield* Effect.provideService(
+					app,
+					HttpServerRequest.MaxBodySize,
+					ByteSize.bytes(MAX_FORM_BYTES),
+				)
 			: HttpServerResponse.text("Forbidden", { status: 403 })
 	}),
 ).layer
 
-/** The endpoints behind the site's forms, for pages of this site only. */
-export const FormRoutes = HttpApiBuilder.layer(FormsApi).pipe(
-	Layer.provide(FormsHandlers),
-	Layer.provide(refuseOtherSites),
-)
+/** The procedures behind the site's forms, for pages of this site only. */
+export const FormRoutes = RpcServer.layerHttp({
+	group: FormsRpcs,
+	path: FORMS_PATH,
+	protocol: "http",
+}).pipe(Layer.provide([FormsHandlers, formsSerializationLayer, guardForms]))

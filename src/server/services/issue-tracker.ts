@@ -1,4 +1,3 @@
-import type { FeedbackImage } from "@/server/feedback-form"
 import { Array as Arr, Config, Context, Effect, Layer, Predicate, Redacted, Schema } from "effect"
 import { GraphQL, GraphQLClient, GraphQLGroup, GraphQLProtocol } from "effect/graphql"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
@@ -17,6 +16,11 @@ export class UploadImageError extends Schema.TaggedError<
 >()("UploadImageError", {
 	cause: Schema.Defect(),
 }) {}
+
+interface FeedbackImage {
+	readonly contentType: string
+	readonly bytes: Uint8Array
+}
 
 export interface IssueTrackerService {
 	/** Puts an image in Linear's storage and returns its address there. */

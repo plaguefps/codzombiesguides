@@ -1,4 +1,4 @@
-import { Array as Arr, type Option } from "effect"
+import { Array as Arr, Option, Schema } from "effect"
 
 /** The most images one feedback takes. */
 export const MAX_IMAGES = 3
@@ -53,3 +53,11 @@ export const imageProblems = {
 	tooLarge: `Images can be up to ${MAX_IMAGE_MEGABYTES} MB each.`,
 	notAnImage: "Only PNG, JPEG, WebP and GIF images can be added.",
 }
+
+/** The bytes of an image that can be sent. */
+export const ImageBytes = Schema.Uint8Array.pipe(
+	Schema.check(
+		Schema.makeFilter(bytes => bytes.byteLength <= MAX_IMAGE_BYTES || imageProblems.tooLarge),
+		Schema.makeFilter(bytes => Option.isSome(imageTypeOf(bytes)) || imageProblems.notAnImage),
+	),
+)

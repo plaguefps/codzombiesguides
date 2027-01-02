@@ -1,28 +1,33 @@
+import type { TFeedbackPayload } from "@/forms/schemas"
 import { expect, it } from "@effect/vitest"
 import { Array as Arr, Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Router } from "effect/ui"
+import { HtmlFiles } from "effect/ui/html"
 import { afterEach, vi } from "vite-plus/test"
 import { AddImages, imageCommandsLayer, RemoveImages } from "@/forms/chosen-images"
 import { imageProblems, MAX_IMAGE_BYTES } from "@/forms/images"
 import { FeedbackSubject } from "@/forms/schemas"
 import { FormSubmission, SendForm, sendFormLayer } from "@/forms/send-form"
 import { AppRoute } from "@/routes"
+import { fakeWorker } from "@/tests/forms/fake-worker"
 
-/** Runs a test on a page of the site, whose requests `answer` gets. */
+/** Runs a test on a page of the site, whose feedback ends up in `sent`. */
 const onPage = <A, E>(
 	test: Effect.Effect<A, E, Router.Router | SendForm | AddImages | RemoveImages>,
-	answer: (request: Request) => Promise<void>,
+	sent: Array<TFeedbackPayload> = [],
 ) => {
-	// The API is called by its path, which Node has no page to resolve against.
+	// The Worker is called by its path, which Node has no page to resolve against.
 	vi.stubGlobal("location", new URL("https://example.com"))
 
-	const fetch: typeof globalThis.fetch = Object.assign(
-		async (input: RequestInfo | URL, init?: RequestInit) => {
-			await answer(new Request(input, init))
+	const handler = fakeWorker(payload => {
+		sent.push(payload)
 
-			return Response.json({ success: true, message: "Thanks!" })
-		},
+		return { success: true, message: "Thanks!" }
+	})
+
+	const fetch: typeof globalThis.fetch = Object.assign(
+		(input: RequestInfo | URL, init?: RequestInit) => handler(new Request(input, init)),
 		{ preconnect: () => {} },
 	)
 
@@ -57,7 +62,7 @@ const add = (...files: ReadonlyArray<File>) => AddImages.make({ files }).effect
 afterEach(() => vi.restoreAllMocks())
 
 it.effect("sends feedback with the address the page has by then", () => {
-	const bodies: Array<string> = []
+	const sent: Array<TFeedbackPayload> = []
 
 	return onPage(
 		Effect.gen(function* () {
@@ -66,32 +71,35 @@ it.effect("sends feedback with the address the page has by then", () => {
 			const result = yield* SendForm.make({ submission: submission([]) }).effect
 
 			expect(result).toEqual({ success: true, message: "Thanks!" })
-			expect(bodies).toEqual([
-				'{"title":"Feedback","email":"","feedback":"Hello","about":{"_tag":"None"},"page":"/maps/terminus?exclude=perk#attic"}',
+			expect(sent).toEqual([
+				{
+					title: "Feedback",
+					email: "",
+					feedback: "Hello",
+					about: FeedbackSubject.None(),
+					images: [],
+					page: "/maps/terminus?exclude=perk#attic",
+				},
 			])
 		}),
-		async request => {
-			bodies.push(await request.text())
-		},
+		sent,
 	)
 })
 
-it.effect("sends the chosen images beside the feedback, without their names", () => {
-	const forms: Array<FormData> = []
+it.effect("sends the chosen images with the feedback", () => {
+	const sent: Array<TFeedbackPayload> = []
 
 	return onPage(
 		Effect.gen(function* () {
-			const { images } = yield* add(png("my bank account.png", 123))
+			const image = png("1.png", 123)
+			const { images } = yield* add(image)
 			yield* SendForm.make({ submission: submission(Arr.map(images, ({ url }) => url)) }).effect
 
-			const [form] = forms
-			expect(form?.get("feedback")).toContain('"feedback":"Hello"')
-			expect(form?.getAll("image")).toHaveLength(1)
-			expect(form?.get("image")).toMatchObject({ name: "image", size: 123, type: "image/png" })
+			expect(sent).toHaveLength(1)
+			const bytes = yield* HtmlFiles.readAsBytes(image)
+			expect(sent[0]?.images).toEqual([bytes])
 		}),
-		async request => {
-			forms.push(await request.formData())
-		},
+		sent,
 	)
 })
 
@@ -121,7 +129,6 @@ it.effect("adds only small images, up to the limit, and says why it left others 
 			const fifth = yield* add(png("5.png"))
 			expect(fifth).toMatchObject({ images: [{ name: "5.png" }], problem: null })
 		}),
-		async () => {},
 	),
 )
 
@@ -136,8 +143,34 @@ it.effect("releases a preview with its image, and the rest with the form", () =>
 			yield* RemoveImages.make({ urls: urls.slice(0, 1) }).effect
 			expect(revoked.mock.calls).toEqual([[urls[0]]])
 		}),
-		async () => {},
 	).pipe(
 		Effect.andThen(Effect.sync(() => expect(revoked.mock.calls).toEqual([[urls[0]], [urls[1]]]))),
 	)
 })
+
+it.effect("reports a form that can't get through as failed", () =>
+	Effect.gen(function* () {
+		vi.stubGlobal("location", new URL("https://example.com"))
+
+		const refuse: typeof globalThis.fetch = Object.assign(
+			async () => new Response("Forbidden", { status: 403 }),
+			{ preconnect: () => {} },
+		)
+
+		const result = yield* SendForm.make({
+			submission: FormSubmission.Subscribe({ email: "reader@example.com" }),
+		}).effect.pipe(
+			Effect.provide(
+				sendFormLayer.pipe(
+					Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/" })),
+					Layer.provide(Layer.succeed(FetchHttpClient.Fetch, refuse)),
+				),
+			),
+		)
+
+		expect(result).toEqual({
+			success: false,
+			message: "We couldn't reach the site. Check your connection and try again.",
+		})
+	}),
+)

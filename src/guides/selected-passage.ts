@@ -139,6 +139,12 @@ const listen = (document: Document, types: ReadonlyArray<string>) =>
 		),
 	)
 
+/** Whether something outside every dialog has the focus. */
+const isFocusInPage = ({ activeElement, body }: Document) =>
+	activeElement !== null &&
+	activeElement !== body &&
+	activeElement.closest('[role="dialog"]') === null
+
 /**
  * Reports what is selected in the guide with the id `bodyId`, and null once nothing is. While
  * `isPaused`, as when a dialog takes the focus and the selection with it, it reports nothing, and
@@ -205,12 +211,11 @@ export const WatchSelection = Mount.makeStream(
 
 						if (isPaused || !wasPaused) return
 
-						// The dialog gives the focus back as it leaves, which clears the selection.
-						const next = yield* listen(document, ["focusin", "pointerdown"]).pipe(
-							Stream.runHead,
-							Effect.timeoutOption("1 second"),
-							Effect.map(Option.flatten),
-						)
+						// The dialog gives the focus back as it leaves, which clears the selection. It does so
+						// in a frame of its own, which a slow or hidden page can take seconds to draw.
+						const next = isFocusInPage(document)
+							? Option.none<Event>()
+							: yield* listen(document, ["focusin", "pointerdown"]).pipe(Stream.runHead)
 
 						paused = false
 
