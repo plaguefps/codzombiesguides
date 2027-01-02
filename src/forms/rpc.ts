@@ -15,7 +15,7 @@ export class FormsRpcs extends RpcGroup.make(
 	Rpc.make("Unsubscribe", { payload: NewsletterFormSchema, success: FormResult }),
 ) {}
 
-export const FORMS_PATH = "/api/rpc"
+export const FORMS_PATH = "/api/rpc/forms"
 
 /**
  * How forms travel. The page and the Worker have to agree on it, so a page opened before this

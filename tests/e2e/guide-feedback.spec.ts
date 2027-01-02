@@ -1,4 +1,5 @@
 import type { TFeedbackPayload } from "@/forms/schemas"
+import { Option } from "effect"
 import { interceptFeedback } from "./helpers/forms"
 import { expectHydrated } from "./helpers/ui"
 import { expect, type Locator, type Page, test } from "./test"
@@ -42,7 +43,7 @@ test("sends feedback on a paragraph selected with the mouse", async ({ page }) =
 	expect(await submit(page)).toMatchObject({
 		feedback: "A typo",
 		about: { text: expect.stringContaining(text), headingId: "main-quest" },
-		page: "/main-quests/black-ops-7/totenreich",
+		page: Option.some("/main-quests/black-ops-7/totenreich"),
 	})
 	await expect(button(page)).toBeFocused()
 })
