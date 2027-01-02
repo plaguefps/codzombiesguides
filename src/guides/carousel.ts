@@ -10,10 +10,11 @@ import { FeaturedImage } from "@/components/featured-image"
 import { Icon } from "@/components/icons/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
+import { ImageFeedback } from "@/guides/guide-feedback"
 import { fitIn, frameOf, heldPlace, sizeOf } from "@/guides/image-frame"
 import { Slides } from "@/guides/slides"
 import { GuideIslands } from "@/guides/vocabulary"
-import { opensViewer, ViewerClose, ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
+import { opensViewer, ViewerActions, ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
 
 const Message = UiSchema.TaggedEnum({
@@ -59,6 +60,7 @@ export const Carousel = Html.component({
 	view: (h, { index: current, isExpanded }) => {
 		const { id, slides } = h.props
 		const count = slides.length
+		const opened = slides[current]
 		const frame = frameOf(slides)
 		const popupId = `${id}-viewer`
 		const triggerId = (index: number) => `${id}-${index}`
@@ -171,6 +173,7 @@ export const Carousel = Html.component({
 					instant: isExpanded,
 					content: (slide, index) => {
 						const { src, caption, alt, width } = slide
+						const imageStyle = fitIn(slide, frame)
 
 						return h.div.class(cn("relative mt-8 w-full")).children(
 							DialogTrigger(h, {
@@ -184,13 +187,19 @@ export const Carousel = Html.component({
 									image: src,
 									variants: getGuideImageVariants(src, width),
 									...sizeOf(slide),
-									style: fitIn(slide, frame),
+									style: imageStyle,
 									caption,
 									alt: alt ?? caption ?? "",
 									sizes: "(max-width: 828px) 100vw, 1200px",
 									class: cn("h-auto cursor-zoom-in rounded-lg"),
 								}),
 							),
+							// Off screen, the other slides have nothing for the Tab key.
+							index === current &&
+								ImageFeedback(h, {
+									key: triggerId(index),
+									props: { image: slide, imageId: triggerId(index), place: "guide", imageStyle },
+								}),
 						)
 					},
 				}),
@@ -257,7 +266,15 @@ export const Carousel = Html.component({
 								arrow("next", "col-start-1 row-start-1 mr-2 justify-self-end md:mr-4"),
 								dots("row-start-3 mx-auto mt-3 flex"),
 							],
-							ViewerClose(h, Message.Toggled({ isExpanded: false })),
+							ViewerActions(
+								h,
+								Message.Toggled({ isExpanded: false }),
+								opened !== undefined &&
+									ImageFeedback(h, {
+										key: triggerId(current),
+										props: { image: opened, imageId: triggerId(current), place: "viewer" },
+									}),
+							),
 						),
 				}),
 			)

@@ -110,7 +110,10 @@ type Placeholder = <M>(h: HtmlTypes.H<M>) => View.Content<M, PageServices>
 const blank: Placeholder = h => h.div()
 
 const placeholder =
-	<Props>(Loading: Component.Lazy<Props, never, never, never, {}>, props: Props): Placeholder =>
+	<Props>(
+		Loading: Component.Lazy<Props, never, PageServices, never, {}>,
+		props: Props,
+	): Placeholder =>
 	h =>
 		Loading(h, { props, fallback: () => blank(h) })
 

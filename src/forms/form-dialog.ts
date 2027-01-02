@@ -2,7 +2,7 @@ import type { FormSubmission } from "@/forms/send-form"
 import { cn } from "cn"
 import { Array as Arr, Option, Record as Rec, Schema } from "effect"
 import { Command, Component, UiSchema, Validation } from "effect/ui"
-import { Html, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { Send } from "lucide"
 import { Icon } from "@/components/icons/icon"
@@ -14,12 +14,14 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tooltip } from "@/components/ui/tooltip"
 import { formToast } from "@/forms/form-toast"
 import { FormResult } from "@/forms/rpc"
+import { FeedbackSubject } from "@/forms/schemas"
 import { SendForm, sendFormLayer } from "@/forms/send-form"
+import { SubjectCard } from "@/forms/subject-card"
 import { TextField, type TextFieldOptions } from "@/forms/text-field"
 
 interface FormField
 	extends
-		Omit<TextFieldOptions<never>, "id" | "state" | "required" | "onUpdate" | "onBlur">,
+		Omit<TextFieldOptions<never>, "id" | "state" | "required" | "isFirst" | "onUpdate" | "onBlur">,
 		Pick<Validation.FieldOptions<Schema.String, Record<string, string>>, "rules"> {
 	/** The error of an empty field. Leave it out for an optional one. */
 	readonly requiredError?: string
@@ -31,20 +33,26 @@ interface FormDialogOptions<Name extends string> {
 	readonly description: string
 	readonly hideDescription?: boolean
 	readonly fields: { readonly [K in Name]: FormField }
-	readonly toSubmission: (values: { readonly [K in Name]: string }) => FormSubmission
+	readonly toSubmission: (
+		values: { readonly [K in Name]: string },
+		about: FeedbackSubject,
+	) => FormSubmission
 	readonly submitLabel: string
 	readonly pendingLabel: string
 	readonly sentTitle: string
 	readonly failedTitle: string
 }
 
-export const FormDialogEvents = UiSchema.TaggedEnum({ RequestedClose: {} })
+export const FormElement = Html.ref("FormElement", "form")
+
+export const FormDialogEvents = UiSchema.TaggedEnum({ RequestedClose: {}, RemovedSubject: {} })
 
 const FormDialogMessage = UiSchema.TaggedEnum({
 	Toggled: { open: Schema.Boolean },
 	Closed: {},
 	ChangedField: { name: Schema.String, value: Schema.String },
 	LeftField: { name: Schema.String },
+	RemovedSubject: {},
 	SubmittedForm: {},
 	CompletedSend: { result: FormResult },
 })
@@ -61,7 +69,12 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 
 	return Html.component({
 		name: `${options.name}Dialog`,
-		props: Schema.Struct({ open: Schema.Boolean, id: Schema.String }),
+		props: Schema.Struct({
+			open: Schema.Boolean,
+			id: Schema.String,
+			triggerId: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+			about: Schema.optionalKey(FeedbackSubject),
+		}),
 		model: Schema.Struct({ sending: Schema.Boolean, form: validation.State }),
 		message: FormDialogMessage,
 		events: FormDialogEvents,
@@ -75,7 +88,14 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 				Toggled: ($, { open }) => (open ? $.model : $.emit(FormDialogEvents.RequestedClose())),
 				Closed: $ => $.evolve({ form: emptyForm() }),
 				ChangedField: ($, { name, value }) => $.evolve({ form: validation.change(name, value) }),
-				LeftField: ($, { name }) => $.evolve({ form: validation.blur(name) }),
+				// Closing takes the focus from a field too, after the form is empty again.
+				LeftField: ($, { name }) =>
+					$.props.open ? $.evolve({ form: validation.blur(name) }) : $.model,
+				// The button that removes it leaves with it, and focus would fall out of the dialog.
+				RemovedSubject: $ =>
+					$.emit(FormDialogEvents.RemovedSubject()).run(
+						HtmlCommand.focus(FormElement, () => Component.noop),
+					),
 				SubmittedForm: $ => {
 					if ($.model.sending) return $.model
 
@@ -87,7 +107,10 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 							$.evolve({ form, sending: true }).run(
 								SendForm.make({
 									// SAFETY: the form was made with exactly these fields.
-									submission: options.toSubmission(values as { readonly [K in Name]: string }),
+									submission: options.toSubmission(
+										values as { readonly [K in Name]: string },
+										$.props.about ?? FeedbackSubject.None(),
+									),
 								}).pipe(Command.map(result => FormDialogMessage.CompletedSend({ result }))),
 							),
 					})
@@ -121,9 +144,12 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 			],
 			view: (h, { sending, form }) => {
 				const validated = validation.validate(form)
+				const { about = FeedbackSubject.None() } = h.props
+				const hasSubject = !FeedbackSubject.guards.None(about)
 
 				return Dialog(h, {
 					id: h.props.id,
+					triggerId: h.props.triggerId ?? null,
 					open: h.props.open,
 					onToggle: open => FormDialogMessage.Toggled({ open }),
 					title: options.title,
@@ -131,10 +157,13 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 					hideDescription: options.hideDescription ?? false,
 					class: cn("rounded-lg"),
 					content: h.form
-						.class(cn("flex w-full flex-col"))
+						.ref(FormElement)
+						.class(cn("flex w-full flex-col outline-none"))
+						.attr("tabindex", h.props.about === undefined ? undefined : "-1")
 						.on("submit", FormDialogMessage.SubmittedForm())
 						.children(
 							h.div.class(cn("space-y-6 pb-4")).children(
+								SubjectCard(h, { about, onRemove: FormDialogMessage.RemovedSubject() }),
 								FieldGroup(h).children(
 									...Arr.map(Rec.toEntries(fields), ([name, field]) => {
 										const state = validated.fields[name]
@@ -146,6 +175,7 @@ export const makeFormDialog = <const Name extends string>(options: FormDialogOpt
 												id: h.id(name),
 												required: field.requiredError !== undefined,
 												state,
+												isFirst: hasSubject && field.type === "message",
 												onUpdate: value => FormDialogMessage.ChangedField({ name, value }),
 												onBlur: FormDialogMessage.LeftField({ name }),
 											}).key(name)

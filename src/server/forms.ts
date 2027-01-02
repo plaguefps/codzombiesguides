@@ -4,32 +4,21 @@ import { ByteSize, Config, Effect, Layer, Option, Predicate, Schedule, Schema } 
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { FORMS_PATH, FormsRpcs, formsSerializationLayer, MAX_FORM_BYTES } from "@/forms/rpc"
+import { SitePath } from "@/forms/schemas"
 import { newsletterAcknowledgements, newsletterRequest, sendContactEmail } from "@/server/email"
 import { requestOrigin } from "@/server/public-origin"
 import { emailLayer } from "@/server/services/emails"
 import { issueTrackerLayer, IssueTracker } from "@/server/services/issue-tracker"
 import { newsletterTokensLayer } from "@/server/services/newsletter-tokens"
 
-/**
- * A path on this site. Two slashes would lead to another host. Without spaces, control characters,
- * angle brackets or backslashes, which browsers read as slashes, it can't end the link it is put in.
- */
-const PagePath = Schema.String.pipe(
-	Schema.check(
-		// The longest address the site makes, a map with every marker hidden, has about 1,700 characters.
-		Schema.isMaxLength(4096),
-		Schema.isPattern(/^\/(?!\/)[^\s\p{Cc}<>\\]*$/u),
-	),
-)
-
-const decodePagePath = Schema.decodeOption(PagePath)
+const decodeSitePath = Schema.decodeOption(SitePath)
 
 export const submitFeedback = Effect.fnUntraced(function* (
 	{ page, ...form }: TFeedbackPayload,
 	origin: string,
 ) {
 	const issueTracker = yield* IssueTracker
-	const path = Option.flatMap(page, decodePagePath)
+	const path = Option.flatMap(page, decodeSitePath)
 
 	if (Option.isSome(page) && Option.isNone(path))
 		yield* Effect.logWarning("Left a bad page path out of feedback")

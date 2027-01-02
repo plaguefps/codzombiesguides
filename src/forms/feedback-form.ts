@@ -32,6 +32,6 @@ export const FeedbackDialog = makeFormDialog({
 			requiredError: "Feedback is required.",
 		},
 	},
-	toSubmission: ({ email, feedback }) =>
-		FormSubmission.Feedback({ title: "Feedback Form Submission", email, feedback }),
+	toSubmission: ({ email, feedback }, about) =>
+		FormSubmission.Feedback({ title: "Feedback Form Submission", email, feedback, about }),
 })

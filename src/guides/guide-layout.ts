@@ -2,7 +2,7 @@ import type { MainQuestDifficulty } from "@/data/maps"
 import type { Guide } from "@/guides/guide"
 import type { ContentState, TimeRange } from "@/types/data"
 import type { ImagePaths } from "@/types/generated/image-paths.gen"
-import type { Slot } from "@/types/ui"
+import type { PageSlot, Slot } from "@/types/ui"
 import type { Html } from "effect/ui/html"
 import { cn } from "cn"
 import { Option } from "effect"
@@ -46,7 +46,7 @@ interface GuideLayoutOptions<M> {
 	readonly time?: Option.Option<TimeRange>
 	readonly url: string
 	readonly guide: Guide
-	readonly body: Slot<M>
+	readonly body: PageSlot<M>
 	readonly neighbors: ReadonlyArray<Slot<M>>
 }
 

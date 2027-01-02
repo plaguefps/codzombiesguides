@@ -4,11 +4,12 @@ import type { Scope } from "effect"
 import type { Html as HtmlTypes } from "effect/ui/html"
 import { cn } from "cn"
 import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Component, UiSchema } from "effect/ui"
 import { Html, Markdown } from "effect/ui/html"
 import { DialogTrigger } from "effect/ui/kit"
 import { FeaturedImage } from "@/components/featured-image"
 import { Dialog } from "@/components/ui/dialog"
+import { FeedbackRequest, GuideFeedback, ImageFeedback } from "@/guides/guide-feedback"
 import { guides } from "@/guides/guide-query"
 import { heldPlace, noTallerThan, sizeOf, widestIn } from "@/guides/image-frame"
 import { inlineIslands } from "@/guides/inline-islands"
@@ -17,7 +18,7 @@ import { proseViews } from "@/guides/prose"
 import { WithTips } from "@/guides/tips"
 import { GuideIslands } from "@/guides/vocabulary"
 import { YouTubeEmbed } from "@/guides/youtube-embed"
-import { opensViewer, ViewerClose, ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
+import { opensViewer, ViewerActions, ZOOM_HELP, ZoomableImage } from "@/guides/zoomable-image"
 import { getYouTubeVideoId } from "@/utils/format"
 import { getGuideImageVariants } from "@/utils/images/generate-img-attrs"
 import richStyles from "@/styles/rich-text.module.css"
@@ -55,8 +56,7 @@ const placeholder = <M>(h: HtmlTypes.H<M>) => ({
 			: h.div.class(cn("mt-8 aspect-video")).attr("aria-busy", "true"),
 })
 
-/** The written part of a guide, with its images, tips and puzzle solvers. */
-export const GuideBody = Html.component({
+const Body = Html.component({
 	name: "GuideBody",
 	props: Schema.Struct({
 		guide: guides.schema,
@@ -80,12 +80,14 @@ export const GuideBody = Html.component({
 	view: (h, { isOpen, opened }) => {
 		const { guide, class: className } = h.props
 
-		return WithTips(h, guide.tips, ({ Tip, layers }) => {
+		const written = WithTips(h, guide.tips, ({ Tip, layers }) => {
 			const placed = placeholder(h)
 
 			const islands: GuideViews = Markdown.islandsFor(GuideIslands, {
 				Image: (h, image, _content, place) => {
 					const id = `guide-image-${place}`
+					// Reaches only pictures close to square or upright, which would fill the screen.
+					const imageStyle = noTallerThan(image, "45rem")
 
 					return h.div
 						.class(cn("relative mt-8 w-full"))
@@ -102,13 +104,16 @@ export const GuideBody = Html.component({
 							}).children(
 								FeaturedImage(h, {
 									...imageOptions(image),
-									// Reaches only pictures close to square or upright, which would fill the screen.
-									style: noTallerThan(image, "45rem"),
+									style: imageStyle,
 									caption: image.caption,
 									alt: image.alt ?? image.caption ?? "",
 									class: cn("h-auto cursor-zoom-in rounded-lg"),
 								}),
 							),
+							ImageFeedback(h, {
+								key: id,
+								props: { image, imageId: id, place: "guide", imageStyle },
+							}),
 						)
 				},
 				Carousel: (h, _attributes, _content, place) =>
@@ -193,10 +198,22 @@ export const GuideBody = Html.component({
 									class: cn("h-auto rounded-lg"),
 								}),
 							),
-						ViewerClose(h, Message.Toggled({ isOpen: false })),
+						ViewerActions(
+							h,
+							Message.Toggled({ isOpen: false }),
+							ImageFeedback(h, {
+								key: opened.id,
+								props: { image: opened.image, imageId: opened.id, place: "viewer" },
+							}),
+						),
 					],
 				}),
 			)
 		})
+
+		return h.div.class(cn("contents")).children(GuideFeedback(h, {}), written)
 	},
 })
+
+/** The written part of a guide, with its images, tips and puzzle solvers. */
+export const GuideBody = Body.pipe(Component.provide([FeedbackRequest]))

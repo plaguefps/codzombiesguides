@@ -1,9 +1,11 @@
+import type { Slot } from "@/types/ui"
 import type { Html } from "effect/ui/html"
 import { cn } from "cn"
 import { X } from "lucide"
 import { FeaturedImage, type FeaturedImageOptions } from "@/components/featured-image"
 import { Icon } from "@/components/icons/icon"
 import { Button } from "@/components/ui/button"
+import { viewerAction } from "@/guides/viewer-action"
 import { ZoomImage } from "@/guides/zoom-image"
 
 /** For the description of a viewer, which only screen readers hear. */
@@ -20,15 +22,17 @@ export interface ZoomableImageOptions<M> extends Omit<FeaturedImageOptions<M>, "
  */
 export const opensViewer = cn("pointer-events-none md:pointer-fine:pointer-events-auto")
 
-/** Closes a viewer from above its corner, clear of the picture, where a click zooms. */
-export const ViewerClose = <M>(h: Html.H<M>, onClose: M) =>
-	Button(h, {
-		variant: "outline",
-		size: "icon",
-		class: cn("absolute -top-10 right-0 rounded-full dark:bg-popover dark:hover:bg-muted"),
-	})
-		.on("click", onClose)
-		.children(Icon(h, X), h.span.class(cn("sr-only")).children("Close"))
+/** For what an image that opens no viewer has instead. */
+export const hiddenWithViewer = cn("md:pointer-fine:hidden")
+
+/** The buttons above a viewer's corner, clear of the picture, where a click zooms. The last closes it. */
+export const ViewerActions = <M>(h: Html.H<M>, onClose: M, ...before: ReadonlyArray<Slot<M>>) =>
+	h.div.class(cn("absolute -top-10 right-0 flex gap-2")).children(
+		...before,
+		Button(h, { variant: "outline", size: "icon", class: viewerAction })
+			.on("click", onClose)
+			.children(Icon(h, X), h.span.class(cn("sr-only")).children("Close")),
+	)
 
 /** The image of a viewer, which the reader can zoom and drag. */
 export const ZoomableImage = <M>(h: Html.H<M>, { isShown, ...options }: ZoomableImageOptions<M>) =>

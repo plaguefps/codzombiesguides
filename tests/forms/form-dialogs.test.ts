@@ -1,12 +1,15 @@
 import { describe, it } from "@effect/vitest"
 import { Effect } from "effect"
+import { Component } from "effect/ui"
+import { HtmlCommand } from "effect/ui/html"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { expect } from "vite-plus/test"
 import { ContactDialog } from "@/forms/contact-form"
 import { FeedbackDialog } from "@/forms/feedback-form"
-import { FormDialogEvents } from "@/forms/form-dialog"
+import { FormDialogEvents, FormElement } from "@/forms/form-dialog"
 import { formToast } from "@/forms/form-toast"
+import { FeedbackSubject } from "@/forms/schemas"
 import { FormSubmission, SendForm } from "@/forms/send-form"
 
 const field = (name: string) => HtmlLocator.role("textbox", { name })
@@ -22,6 +25,11 @@ const failed = { success: false, message: "We couldn't reach the site." }
 const contactTitles = {
 	sent: "Contact form submitted!",
 	failed: "Failed to submit contact form!",
+}
+
+const feedbackTitles = {
+	sent: "Feedback submitted successfully!",
+	failed: "Failed to submit feedback!",
 }
 
 const contact = { name: "Reader", email: "reader@example.com", message: "Hello" }
@@ -97,19 +105,73 @@ describe("feedback dialog", () => {
 						title: "Feedback Form Submission",
 						email: "",
 						feedback: "More maps",
+						about: FeedbackSubject.None(),
 					}),
 				}),
 			)
 			scene
 				.resolve(SendForm, sent)
-				.sent(
-					ToastProvider,
-					formToast("FeedbackForm", sent, {
-						sent: "Feedback submitted successfully!",
-						failed: "Failed to submit feedback!",
-					}),
-				)
+				.sent(ToastProvider, formToast("FeedbackForm", sent, feedbackTitles))
 				.emitted(FormDialogEvents.RequestedClose())
+		}),
+	)
+
+	const passage = FeedbackSubject.Passage({ text: "Turn on teh power.", headingId: "power" })
+
+	it.effect("shows the passage it is about and sends it beside the message", () =>
+		Effect.gen(function* () {
+			const scene = yield* HtmlScene.make(FeedbackDialog, { ...props, about: passage })
+			const card = HtmlLocator.role("group", { name: "About this passage" })
+			scene.expect(card).toHaveText(/Turn on teh power\./)
+			scene.expect(field("Message")).toHaveValue("")
+
+			scene.type(field("Message"), "A typo").submit(field("Message"))
+			scene.expectExact(
+				SendForm.make({
+					submission: FormSubmission.Feedback({
+						title: "Feedback Form Submission",
+						email: "",
+						feedback: "A typo",
+						about: passage,
+					}),
+				}),
+			)
+			scene
+				.resolve(SendForm, failed)
+				.sent(ToastProvider, formToast("FeedbackForm", failed, feedbackTitles))
+			scene.expect(card).toExist()
+		}),
+	)
+
+	it.effect("shows the image it is about", () =>
+		Effect.gen(function* () {
+			const scene = yield* HtmlScene.make(FeedbackDialog, {
+				...props,
+				about: FeedbackSubject.Image({
+					src: "/content/box.webp",
+					caption: "The mystery box",
+					headingId: null,
+				}),
+			})
+
+			const card = HtmlLocator.role("group", { name: "About this image" })
+			scene.expect(card).toHaveText(/The mystery box/)
+		}),
+	)
+
+	it.effect("leaves the passage out on request and keeps the message", () =>
+		Effect.gen(function* () {
+			const scene = yield* HtmlScene.make(FeedbackDialog, { ...props, about: passage })
+			scene.type(field("Message"), "More maps").click(button("Remove this passage"))
+			scene.emitted(FormDialogEvents.RemovedSubject())
+			scene.resolve(
+				HtmlCommand.focus(FormElement, () => Component.noop),
+				{ found: true },
+			)
+			scene.props({ ...props, about: FeedbackSubject.None() })
+
+			scene.expect(button("Remove this passage")).toBeAbsent()
+			scene.expect(field("Message")).toHaveValue("More maps")
 		}),
 	)
 })

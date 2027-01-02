@@ -21,10 +21,29 @@ const FormTriggerMessage = UiSchema.TaggedEnum({
 	Approached: {},
 })
 
+const lazyDialog = (name: string, load: () => Promise<ReturnType<typeof makeFormDialog>>) => {
+	const Dialog = Component.lazy(`${name}Dialog`, load)
+
+	const Preload = Command.make(`Preload${name}`, {}, () =>
+		Effect.tryPromise(() => Dialog.preload()).pipe(Effect.ignore),
+	)
+
+	return { Dialog, Preload }
+}
+
+/** The dialog of the feedback form. The guides open it too, about one passage or image. */
+export const feedbackDialog = lazyDialog("FeedbackForm", () =>
+	import("./feedback-form").then(module => module.FeedbackDialog),
+)
+
+const contactDialog = lazyDialog("ContactForm", () =>
+	import("./contact-form").then(module => module.ContactDialog),
+)
+
 const makeFormTrigger = (options: {
 	readonly name: string
 	readonly hotkey: string
-	readonly dialog: () => Promise<ReturnType<typeof makeFormDialog>>
+	readonly dialog: ReturnType<typeof lazyDialog>
 	readonly trigger: <M>(
 		h: Html.H<M>,
 		button: {
@@ -33,11 +52,7 @@ const makeFormTrigger = (options: {
 		},
 	) => Drawn<M>
 }) => {
-	const Dialog = Component.lazy(`${options.name}Dialog`, options.dialog)
-
-	const Preload = Command.make(`Preload${options.name}`, {}, () =>
-		Effect.tryPromise(() => Dialog.preload()).pipe(Effect.ignore),
-	)
+	const { Dialog, Preload } = options.dialog
 
 	return Html.component({
 		name: options.name,
@@ -80,7 +95,10 @@ const makeFormTrigger = (options: {
 					opened &&
 						Dialog(h, {
 							props: { open, id: popupId },
-							onEmit: { RequestedClose: () => FormTriggerMessage.Toggled({ open: false }) },
+							onEmit: {
+								RequestedClose: () => FormTriggerMessage.Toggled({ open: false }),
+								RemovedSubject: () => undefined,
+							},
 						}),
 				)
 		},
@@ -90,7 +108,7 @@ const makeFormTrigger = (options: {
 export const FeedbackForm = makeFormTrigger({
 	name: "FeedbackForm",
 	hotkey: "F",
-	dialog: () => import("./feedback-form").then(module => module.FeedbackDialog),
+	dialog: feedbackDialog,
 	trigger: (h, { class: className, opens }) =>
 		opens(
 			Button(h, {
@@ -108,7 +126,7 @@ export const FeedbackForm = makeFormTrigger({
 export const ContactForm = makeFormTrigger({
 	name: "ContactForm",
 	hotkey: "C",
-	dialog: () => import("./contact-form").then(module => module.ContactDialog),
+	dialog: contactDialog,
 	trigger: (h, { class: className, opens }) =>
 		Tooltip(h, {
 			key: "trigger",

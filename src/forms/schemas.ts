@@ -1,4 +1,5 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
+import { UiSchema } from "effect/ui"
 
 export const EMAIL_PATTERN = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*$/
 
@@ -29,16 +30,57 @@ const OptionalEmailSchema = Schema.optional(
 	),
 )
 
+/**
+ * A path on this site. Two slashes would lead to another host. Without spaces, control characters,
+ * angle brackets or backslashes, which browsers read as slashes, it can't end the link it is put in.
+ */
+export const SitePath = Schema.String.pipe(
+	Schema.check(
+		// The longest address the site makes, a map with every marker hidden, has about 1,700 characters.
+		Schema.isMaxLength(4096),
+		Schema.isPattern(/^\/(?!\/)[^\s\p{Cc}<>\\]*$/u),
+	),
+)
+
+/** The longest quote feedback takes, in characters. */
+export const PASSAGE_LIMIT = 500
+
+/** The `id` of the nearest heading above, or null at the top of a guide. */
+const HeadingId = Schema.NullOr(
+	Schema.String.pipe(Schema.check(Schema.isPattern(/^[^\s\p{Cc}<>]{1,256}$/u))),
+)
+
+/** What part of a guide feedback is about. */
+export const FeedbackSubject = UiSchema.TaggedEnum({
+	None: {},
+	Passage: {
+		text: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(PASSAGE_LIMIT))),
+		headingId: HeadingId,
+	},
+	Image: {
+		src: SitePath,
+		caption: Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
+		headingId: HeadingId,
+	},
+})
+
+export type FeedbackSubject = typeof FeedbackSubject.Type
+
 export const FeedbackFormSchema = Schema.Struct({
 	title: Schema.NonEmptyString,
 	email: OptionalEmailSchema,
 	feedback: Schema.NonEmptyString.annotate({
 		message: "Feedback is required.",
 	}),
+	about: FeedbackSubject,
 })
 
 export const FeedbackPayload = Schema.Struct({
 	...FeedbackFormSchema.fields,
+	// A page loaded before a deploy doesn't send it.
+	about: FeedbackSubject.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(FeedbackSubject.None())),
+	),
 	/** The path, query and hash of the page it was sent from. Any text passes, as the server leaves a bad path out rather than lose the feedback. */
 	page: Schema.OptionFromOptionalKey(Schema.String),
 })

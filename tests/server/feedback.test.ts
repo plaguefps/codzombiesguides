@@ -1,10 +1,31 @@
 import { Array as Arr, Effect, Layer, Option, Predicate, Schema, String as Str } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http"
-import { RpcClient, RpcSerialization } from "effect/rpc"
+import { Rpc, RpcClient, RpcGroup, RpcSerialization } from "effect/rpc"
+import { UiSchema } from "effect/ui"
 import { afterAll, beforeEach, describe, expect, test } from "vite-plus/test"
-import { FORMS_PATH, FormsRpcs, formsSerializationLayer, MAX_FORM_BYTES } from "@/forms/rpc"
-import { FeedbackPayload, type TFeedbackPayload } from "@/forms/schemas"
+import { FORMS_PATH, FormResult, formsSerializationLayer, MAX_FORM_BYTES } from "@/forms/rpc"
+import { FeedbackPayload, FeedbackSubject, PASSAGE_LIMIT } from "@/forms/schemas"
 import { FormRoutes } from "@/server/forms"
+
+/** Feedback without the page's own checks, so a test can send what those would stop. */
+const Payload = Schema.Struct({
+	...FeedbackPayload.fields,
+	about: Schema.optionalKey(
+		UiSchema.TaggedEnum({
+			None: {},
+			Passage: { text: Schema.String, headingId: Schema.NullOr(Schema.String) },
+			Image: {
+				src: Schema.String,
+				caption: Schema.NullOr(Schema.String),
+				headingId: Schema.NullOr(Schema.String),
+			},
+		}),
+	),
+})
+
+const UncheckedForms = RpcGroup.make(
+	Rpc.make("Feedback", { payload: Payload, success: FormResult }),
+)
 
 const decodeIssue = Schema.decodeUnknownPromise(
 	Schema.fromJsonString(
@@ -52,7 +73,7 @@ const feedback = {
 }
 
 /** Sends feedback as a page does. */
-const send = async (payload: TFeedbackPayload, headers: Record<string, string> = {}) => {
+const send = async (payload: typeof Payload.Type, headers: Record<string, string> = {}) => {
 	let status = 0
 
 	const fetch: typeof globalThis.fetch = Object.assign(
@@ -65,10 +86,10 @@ const send = async (payload: TFeedbackPayload, headers: Record<string, string> =
 		{ preconnect: () => {} },
 	)
 
-	const success = await RpcClient.make(FormsRpcs).pipe(
+	const success = await RpcClient.make(UncheckedForms).pipe(
 		Effect.flatMap(forms => forms.Feedback(payload)),
 		Effect.map(result => result.success),
-		Effect.catchTag("RpcClientError", () => Effect.succeed(false)),
+		Effect.catchCause(() => Effect.succeed(false)),
 		Effect.scoped,
 		Effect.provide(
 			RpcClient.layerProtocolHttp({
@@ -99,6 +120,51 @@ describe("feedback", () => {
 		expect(descriptions).toEqual([
 			`The marker is wrong.\n\n---\nPage: <https://example.com${page}>`,
 		])
+	})
+
+	const page = "/main-quests/bo6/terminus?utm=x#intro"
+
+	const at = (hash: string) => `Page: <https://example.com/main-quests/bo6/terminus?utm=x#${hash}>`
+
+	test("quotes the passage it is about and links to its heading", async () => {
+		const about = FeedbackSubject.Passage({ text: "Turn on teh power.", headingId: "power" })
+		expect(await send({ ...feedback, page: Option.some(page), about })).toEqual(accepted)
+		expect(descriptions).toEqual([
+			`> Turn on teh power.\n\nThe marker is wrong.\n\n---\n${at("power")}`,
+		])
+	})
+
+	test("names the image it is about and links to it", async () => {
+		const about = FeedbackSubject.Image({
+			src: "/content/box.webp",
+			caption: "The box",
+			headingId: null,
+		})
+
+		expect(await send({ ...feedback, page: Option.some(page), about })).toEqual(accepted)
+		expect(descriptions).toEqual([
+			`Image: [The box](<https://example.com/content/box.webp>)\n\nThe marker is wrong.\n\n---\n${at("intro")}`,
+		])
+	})
+
+	test.each([
+		[
+			"passage longer than the limit",
+			{
+				...FeedbackSubject.Passage({ text: "a", headingId: null }),
+				text: Str.repeat(PASSAGE_LIMIT + 1)("a"),
+			},
+		],
+		[
+			"image of another site",
+			{
+				...FeedbackSubject.Image({ src: "/a.png", caption: null, headingId: null }),
+				src: "//evil.example/a.png",
+			},
+		],
+	] as const)("refuses a %s", async (_, about) => {
+		expect(await send({ ...feedback, about })).toEqual({ status: 200, success: false })
+		expect(descriptions).toEqual([])
 	})
 
 	test("takes feedback that comes without a page", async () => {
@@ -137,7 +203,7 @@ describe("feedback", () => {
 			Effect.runPromise,
 		)
 
-		const payload = await Schema.encodePromise(serialization.codecFor(FeedbackPayload))(feedback)
+		const payload = await Schema.encodePromise(serialization.codecFor(Payload))(feedback)
 
 		const post = (...ids: ReadonlyArray<string>) => {
 			const body = serialization.makeUnsafe().encode(

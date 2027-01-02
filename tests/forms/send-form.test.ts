@@ -4,6 +4,7 @@ import { Effect, Layer, Option } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Router } from "effect/ui"
 import { vi } from "vite-plus/test"
+import { FeedbackSubject } from "@/forms/schemas"
 import { FormSubmission, SendForm, sendFormLayer } from "@/forms/send-form"
 import { AppRoute } from "@/routes"
 import { fakeWorker } from "@/tests/forms/fake-worker"
@@ -30,7 +31,12 @@ it.effect("sends feedback with the address the page has by then", () => {
 		yield* router.navigate("/maps/terminus?exclude=perk&utm_source=mail#attic")
 
 		const result = yield* SendForm.make({
-			submission: FormSubmission.Feedback({ title: "Feedback", email: "", feedback: "Hello" }),
+			submission: FormSubmission.Feedback({
+				title: "Feedback",
+				email: "",
+				feedback: "Hello",
+				about: FeedbackSubject.None(),
+			}),
 		}).effect
 
 		expect(result).toEqual({ success: true, message: "Thanks!" })
@@ -39,6 +45,7 @@ it.effect("sends feedback with the address the page has by then", () => {
 				title: "Feedback",
 				email: "",
 				feedback: "Hello",
+				about: FeedbackSubject.None(),
 				page: Option.some("/maps/terminus?exclude=perk#attic"),
 			},
 		])
