@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { ImageBytes, MAX_IMAGES } from "@/forms/images"
 
 export const EMAIL_PATTERN = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*$/
 
@@ -80,6 +81,11 @@ export const FeedbackPayload = Schema.Struct({
 	// A page loaded before a deploy doesn't send it.
 	about: FeedbackSubject.pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(FeedbackSubject.None())),
+	),
+	// A page loaded before a deploy may not send them.
+	images: Schema.Array(ImageBytes).pipe(
+		Schema.check(Schema.isMaxLength(MAX_IMAGES)),
+		Schema.withDecodingDefaultKey(Effect.succeed([])),
 	),
 	/** The path, query and hash of the page it was sent from. Any text passes, as the server leaves a bad path out rather than lose the feedback. */
 	page: Schema.OptionFromOptionalKey(Schema.String),

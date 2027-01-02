@@ -1,8 +1,19 @@
 import type { FormResult } from "@/forms/rpc"
 import type { ContactFormSchema, TFeedbackPayload } from "@/forms/schemas"
-import { ByteSize, Config, Effect, Layer, Option, Predicate, Schedule, Schema } from "effect"
+import {
+	Array as Arr,
+	ByteSize,
+	Config,
+	Effect,
+	Layer,
+	Option,
+	Predicate,
+	Schedule,
+	Schema,
+} from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
+import { imageTypeOf } from "@/forms/images"
 import { FORMS_PATH, FormsRpcs, formsSerializationLayer, MAX_FORM_BYTES } from "@/forms/rpc"
 import { SitePath } from "@/forms/schemas"
 import { newsletterAcknowledgements, newsletterRequest, sendContactEmail } from "@/server/email"
@@ -13,8 +24,29 @@ import { newsletterTokensLayer } from "@/server/services/newsletter-tokens"
 
 const decodeSitePath = Schema.decodeOption(SitePath)
 
-export const submitFeedback = Effect.fnUntraced(function* (
-	{ page, ...form }: TFeedbackPayload,
+/** Images go up together. One that takes longer is left out, as the visitor is waiting. */
+const uploadImages = Effect.fnUntraced(function* (images: ReadonlyArray<Uint8Array>) {
+	const issueTracker = yield* IssueTracker
+
+	const uploaded = yield* Effect.forEach(
+		images,
+		(bytes, index) =>
+			Effect.fromOption(imageTypeOf(bytes)).pipe(
+				Effect.flatMap(({ contentType, extension }) =>
+					issueTracker.uploadImage({ contentType, bytes }, `feedback-${index + 1}.${extension}`),
+				),
+				Effect.timeout("20 seconds"),
+				Effect.tapCause(cause => Effect.logError("An image didn't upload", cause)),
+				Effect.option,
+			),
+		{ concurrency: "unbounded" },
+	)
+
+	return Arr.getSomes(uploaded)
+})
+
+const submitFeedback = Effect.fnUntraced(function* (
+	{ page, images: attached, ...form }: TFeedbackPayload,
 	origin: string,
 ) {
 	const issueTracker = yield* IssueTracker
@@ -23,14 +55,32 @@ export const submitFeedback = Effect.fnUntraced(function* (
 	if (Option.isSome(page) && Option.isNone(path))
 		yield* Effect.logWarning("Left a bad page path out of feedback")
 
-	yield* issueTracker.createIssue({
-		...form,
-		page: Option.map(path, path => new URL(path, origin)),
-	})
+	// Outside the retries below, which would upload them again.
+	const images = yield* uploadImages(attached)
+	const lostImages = attached.length - images.length
+
+	yield* issueTracker
+		.createIssue({
+			...form,
+			page: Option.map(path, path => new URL(path, origin)),
+			images,
+			lostImages,
+		})
+		.pipe(
+			Effect.retry({
+				while: Predicate.isTagged("CreateIssueError"),
+				times: 3,
+				schedule: Schedule.fixed("200 millis"),
+			}),
+			Effect.timeout("10 seconds"),
+		)
 
 	return {
 		success: true,
-		message: "Thank you for submitting! Your submission has been received.",
+		message:
+			lostImages === 0
+				? "Thank you for submitting! Your submission has been received."
+				: `We received your message, but ${lostImages === attached.length ? "not its images" : `only ${images.length} of its ${attached.length} images`}.`,
 	}
 })
 
@@ -45,12 +95,6 @@ const mocksEmail = Config.String("E2E_MOCK_EMAIL").pipe(
 
 const feedback = (data: TFeedbackPayload, origin: string): Effect.Effect<FormResult> =>
 	submitFeedback(data, origin).pipe(
-		Effect.retry({
-			while: Predicate.isTagged("CreateIssueError"),
-			times: 3,
-			schedule: Schedule.fixed("200 millis"),
-		}),
-		Effect.timeout("10 seconds"),
 		// The keys are read per request, so a missing one fails this form and not the whole site.
 		// oxlint-disable-next-line effecttsgo/strict-effect-provide
 		Effect.provide(issueTrackerLayer),

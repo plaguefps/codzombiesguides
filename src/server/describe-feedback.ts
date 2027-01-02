@@ -5,6 +5,10 @@ import { FeedbackSubject } from "@/forms/schemas"
 export type Feedback = typeof FeedbackFormSchema.Type & {
 	/** The page it was sent from. */
 	readonly page: Option.Option<URL>
+	/** The addresses of its images in Linear. */
+	readonly images: ReadonlyArray<string>
+	/** How many images it came with that Linear didn't take. */
+	readonly lostImages: number
 }
 
 /**
@@ -46,7 +50,14 @@ const addressOf = (about: FeedbackSubject, page: URL) => {
 }
 
 /** The description of the issue made from feedback, in Markdown. */
-export const describeFeedback = ({ feedback, email, about, page }: Feedback) => {
+export const describeFeedback = ({
+	feedback,
+	email,
+	about,
+	page,
+	images,
+	lostImages,
+}: Feedback) => {
 	const context = [
 		...Option.match(page, {
 			onNone: () => [],
@@ -55,7 +66,14 @@ export const describeFeedback = ({ feedback, email, about, page }: Feedback) => 
 		...(email === undefined || email === "" ? [] : [`Contact: ${email}`]),
 	]
 
-	const message = `${describeSubject(about, page)}${feedback}`
+	const message = Arr.join(
+		[
+			`${describeSubject(about, page)}${feedback}`,
+			...Arr.map(images, (url, index) => `![Image ${index + 1}](<${url}>)`),
+			...(lostImages === 0 ? [] : [`Images that could not be uploaded: ${lostImages}`]),
+		],
+		"\n\n",
+	)
 
 	return Arr.isReadonlyArrayEmpty(context)
 		? message

@@ -6,7 +6,15 @@ import { describeFeedback, type Feedback } from "@/server/describe-feedback"
 const page = Option.some(new URL("https://example.com/relics/bo6/crown"))
 
 const describeAbout = (about: FeedbackSubject, rest: Partial<Feedback> = {}) =>
-	describeFeedback({ title: "Feedback", feedback: "A typo.", about, page, ...rest })
+	describeFeedback({
+		title: "Feedback",
+		feedback: "A typo.",
+		about,
+		page,
+		images: [],
+		lostImages: 0,
+		...rest,
+	})
 
 const passage = (text: string) => FeedbackSubject.Passage({ text, headingId: null })
 
@@ -51,6 +59,16 @@ describe("the description of feedback", () => {
 
 		expect(describeAbout(about, { page: Option.none() })).toBe(
 			"Image: /content/box.webp\n\nA typo.",
+		)
+	})
+
+	test("shows its images after the message, and counts the lost ones", () => {
+		const images = ["https://uploads.linear.app/a", "https://uploads.linear.app/b"]
+
+		expect(
+			describeAbout(FeedbackSubject.None(), { page: Option.none(), images, lostImages: 1 }),
+		).toBe(
+			"A typo.\n\n![Image 1](<https://uploads.linear.app/a>)\n\n![Image 2](<https://uploads.linear.app/b>)\n\nImages that could not be uploaded: 1",
 		)
 	})
 })
